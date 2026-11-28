@@ -115,9 +115,15 @@ Column {
         return bind.description.indexOf(":") === -1;
     }
 
+    function isFunctionKey(key) {
+        const regex = new RegExp("^F[0-9]+$", "i");
+        return regex.test(key);
+
+    }
+
     function containsNonFirstRepetitive(bind) {
         const key = bind.key;
-        if (key.includes("mouse") || key.includes("page")) return false;
+        if (key.includes("mouse") || key.includes("page") || isFunctionKey(key)) return false;
         // Contains non-1 number
         if (/\d/.test(key) && !key.includes("1")) return true;
         // Contains non-left direction
@@ -127,12 +133,14 @@ Column {
 
     function containsFirstRepetitive(bind) {
         const key = bind.key;
-        return key.includes("1") || /left/i.test(key);
+        if (!isFunctionKey(key)) 
+            return key.includes("1") || /left/i.test(key);
+        return false;
     }
 
     function transformKey(key) {
         const replaced = root.keySubstitutions[key] || key;
-        const denumbered = replaced.replace("1", "<Number>");
+        const denumbered = isFunctionKey(key) ? replaced : replaced.replace("1", "<Number>");
         const dedirectioned = denumbered.replace("Left", "<Direction>");
         return dedirectioned;
     }
