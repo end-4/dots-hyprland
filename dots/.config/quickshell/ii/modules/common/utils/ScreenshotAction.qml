@@ -23,7 +23,8 @@ Singleton {
     }
 
     property string imageSearchEngineBaseUrl: Config.options.search.imageSearch.imageSearchEngineBaseUrl
-    property string fileUploadApiEndpoint: "https://uguu.se/upload"
+    property string fileUploadApiEndpoint: "https://uguu.se/upload" // dead (NXDOMAIN); only non-Lens engines still use it
+    readonly property string lensSearchScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/images/lens-search.sh`)
 
     function getCommand(x, y, width, height, screenshotPath, action, saveDir = "") {
         // Set command for action
@@ -62,6 +63,16 @@ Singleton {
                 return ["bash", "-c", `${cropToStdout} | ${annotationCommand} && ${cleanup}`]
                 break;
             case ScreenshotAction.Action.Search:
+                if (root.imageSearchEngineBaseUrl.includes("lens.google.com")) {
+                    // uguu.se, the upload host for uploadbyurl, is gone (NXDOMAIN, 2026-12), so
+                    // Lens opened with no image. lens-search.sh has the browser post the crop to
+                    // Lens itself (a curl upload opens without the picture); no third-party host
+                    // sees the image. The crop is passed by path and deleted right after.
+                    const lensScript = StringUtils.shellSingleQuoteEscape(root.lensSearchScriptPath)
+                    return ["bash", "-c", `${cropInPlace} && bash '${lensScript}' '${StringUtils.shellSingleQuoteEscape(screenshotPath)}' `
+                        + `|| notify-send -a 'Google Lens' 'Image search failed' 'Could not prepare the screenshot for Google Lens'; `
+                        + `${cleanup}`]
+                }
                 return ["bash", "-c", `${cropInPlace} && xdg-open "${root.imageSearchEngineBaseUrl}$(${uploadAndGetUrl(screenshotPath)})" && ${cleanup}`]
                 break;
             case ScreenshotAction.Action.CharRecognition:
