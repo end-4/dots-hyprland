@@ -40,6 +40,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# On PipeWire, songrec (0.8.x, CPAL PipeWire backend) logs that it selected --audio-device but
+# records from the default source (usually the mic), so it listens to the room and never
+# matches. PIPEWIRE_NODE pins the stream to the requested device.
+PIPEWIRE_NODE="$AUDIO_DEVICE" \
 songrec listen --audio-device "$AUDIO_DEVICE" --request-interval "$INTERVAL" --json --disable-mpris > "$FIFO" &
 SONGREC_PID=$!
 
