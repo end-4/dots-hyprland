@@ -212,6 +212,10 @@ Singleton {
                 }
                 property string wallpaperPath: ""
                 property string thumbnailPath: ""
+                // Which part of the wallpaper each screen shows when it doesn't fit exactly
+                // (e.g. landscape wallpaper on a portrait screen), set in Settings > Background:
+                // [{ screen: "DP-1", x: 0.3, y: 0.5 }]  x/y: 0 = left/top edge, 0.5 = centre, 1 = right/bottom edge
+                property list<var> wallpaperCrop: []
                 property bool hideWhenFullscreen: true
                 property JsonObject parallax: JsonObject {
                     property bool vertical: false

@@ -137,6 +137,10 @@ Variants {
 
                 property int workspaceIndex: (bgRoot.monitor.activeWorkspace?.id ?? 1) - 1
                 property real middleFraction: 0.5
+                // Per-screen crop chosen in Settings > Background (defaults to the centre)
+                readonly property var cropEntry: (Config.options.background.wallpaperCrop ?? []).find(e => e && e.screen === bgRoot.modelData.name)
+                property real cropFractionX: Math.max(0, Math.min(1, Number(cropEntry?.x ?? 0.5)))
+                property real cropFractionY: Math.max(0, Math.min(1, Number(cropEntry?.y ?? 0.5)))
                 property real fraction: {
                     // 0 - start of the picture
                     // 1 - end of the picture
@@ -147,7 +151,7 @@ Variants {
                 }
 
                 property real usedFractionX: {
-                    let usedFraction = middleFraction;
+                    let usedFraction = cropFractionX;
                     if (Config.options.background.parallax.enableWorkspace && !bgRoot.verticalParallax) {
                         usedFraction = fraction;
                     }
@@ -158,7 +162,7 @@ Variants {
                     return Math.max(0, Math.min(1, usedFraction));
                 }
                 property real usedFractionY: {
-                    let usedFraction = middleFraction;
+                    let usedFraction = cropFractionY;
                     if (Config.options.background.parallax.enableWorkspace && bgRoot.verticalParallax) {
                         usedFraction = fraction;
                     }
@@ -232,8 +236,23 @@ Variants {
                     var f = Config.options.background.parallax.widgetsFactor;
                     return f / bgRoot.parallaxRation;
                 }
-                readonly property real baseWallpaperOffsetX: (bgRoot.screen.width - wallpaper.width) / 2
-                readonly property real baseWallpaperOffsetY: (bgRoot.screen.height - wallpaper.height) / 2
+                // Resting wallpaper position = the crop chosen in Settings > Background (centre by default).
+                // Widgets only follow movement away from it (parallax), so moving the crop doesn't push them off screen.
+                property real baseWallpaperOffsetX: (bgRoot.screen.width > wallpaper.width) ? (bgRoot.screen.width - wallpaper.width) / 2 : -bgRoot.parallaxTotalPixelsX * wallpaper.cropFractionX
+                property real baseWallpaperOffsetY: (bgRoot.screen.height > wallpaper.height) ? (bgRoot.screen.height - wallpaper.height) / 2 : -bgRoot.parallaxTotalPixelsY * wallpaper.cropFractionY
+                // Same animation as the wallpaper itself, so the difference stays 0 while the crop slides
+                Behavior on baseWallpaperOffsetX {
+                    NumberAnimation {
+                        duration: 600
+                        easing.type: Easing.OutCubic
+                    }
+                }
+                Behavior on baseWallpaperOffsetY {
+                    NumberAnimation {
+                        duration: 600
+                        easing.type: Easing.OutCubic
+                    }
+                }
                 readonly property real wallpaperTotalOffsetX: wallpaper.x - baseWallpaperOffsetX
                 readonly property real wallpaperTotalOffsetY: wallpaper.y - baseWallpaperOffsetY
                 readonly property bool locked: GlobalStates.screenLocked
