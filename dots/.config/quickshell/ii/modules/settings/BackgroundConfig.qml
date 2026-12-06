@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -612,6 +613,213 @@ ContentPage {
                     },
                 ]
             }
+        }
+    }
+
+    ContentSection {
+        id: wallpaperPosition
+        icon: "crop"
+        title: Translation.tr("Wallpaper position per screen")
+
+        // Screens as a plain array (Quickshell.screens is a QML list)
+        readonly property var screens: {
+            const out = [];
+            for (let i = 0; i < Quickshell.screens.length; i++)
+                out.push(Quickshell.screens[i]);
+            return out;
+        }
+        property string screenName: screens.length > 0 ? screens[0].name : ""
+        readonly property var screenObj: screens.find(sc => sc.name === screenName) ?? null
+
+        readonly property string wpPath: {
+            const path = Config.options.background.wallpaperPath;
+            return /\.(mp4|webm|mkv|avi|mov)$/i.test(path) ? Config.options.background.thumbnailPath : path;
+        }
+        readonly property real imgW: wpImage.implicitWidth
+        readonly property real imgH: wpImage.implicitHeight
+        readonly property real zoom: Config.options.background.parallax.workspaceZoom || 1
+        // Fraction of the picture the screen sees (same maths as Background.qml)
+        readonly property real coverScale: (screenObj && imgW > 0 && imgH > 0) ? Math.max(screenObj.width / imgW, screenObj.height / imgH) * zoom : 1
+        readonly property real visW: (screenObj && imgW > 0) ? Math.min(1, screenObj.width / (coverScale * imgW)) : 1
+        readonly property real visH: (screenObj && imgH > 0) ? Math.min(1, screenObj.height / (coverScale * imgH)) : 1
+        readonly property bool canMoveX: visW < 0.995
+        readonly property bool canMoveY: visH < 0.995
+
+        readonly property var savedEntry: (Config.options.background.wallpaperCrop ?? []).find(e => e && e.screen === screenName)
+        property real fx: 0.5
+        property real fy: 0.5
+        // Sliders only count as user input once the page has settled
+        // (on creation they briefly report values from their default 0–1 range)
+        property bool ready: false
+
+        function pushSliders() {
+            xSlider.value = fx * 100;
+            ySlider.value = fy * 100;
+        }
+        function syncFromConfig() {
+            ready = false;
+            fx = Number(savedEntry?.x ?? 0.5);
+            fy = Number(savedEntry?.y ?? 0.5);
+            Qt.callLater(() => {
+                pushSliders();
+                ready = true;
+            });
+        }
+        function setPos(x, y) {
+            fx = Math.max(0, Math.min(1, x));
+            fy = Math.max(0, Math.min(1, y));
+            cropSaveTimer.restart();
+        }
+        function save() {
+            const list = (Config.options.background.wallpaperCrop ?? []).filter(e => e && e.screen !== screenName);
+            list.push({ screen: screenName, x: Math.round(fx * 1000) / 1000, y: Math.round(fy * 1000) / 1000 });
+            Config.options.background.wallpaperCrop = list;
+        }
+
+        onScreenNameChanged: syncFromConfig()
+        Component.onCompleted: syncFromConfig()
+        // Sliders lose their bindings once dragged; push the value back into them
+        onFxChanged: if (Math.abs(xSlider.value - fx * 100) > 0.5) xSlider.value = fx * 100
+        onFyChanged: if (Math.abs(ySlider.value - fy * 100) > 0.5) ySlider.value = fy * 100
+
+        Timer {
+            id: cropSaveTimer
+            interval: 120
+            onTriggered: wallpaperPosition.save()
+        }
+
+        StyledText {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Appearance.colors.colSubtext
+            text: Translation.tr("When the wallpaper's shape doesn't match a screen (like a landscape picture on a portrait monitor), choose which part is shown. Drag the bright box or use the sliders.")
+        }
+
+        ConfigSelectionArray {
+            visible: wallpaperPosition.screens.length > 1
+            currentValue: wallpaperPosition.screenName
+            onSelected: newValue => wallpaperPosition.screenName = newValue
+            options: wallpaperPosition.screens.map(sc => ({
+                displayName: sc.name,
+                icon: sc.width < sc.height ? "crop_portrait" : "crop_landscape",
+                value: sc.name
+            }))
+        }
+
+        StyledText {
+            visible: !wallpaperPosition.canMoveX && !wallpaperPosition.canMoveY && wpImage.status === Image.Ready
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Appearance.colors.colSubtext
+            text: Translation.tr("The wallpaper fits this screen almost exactly, so there's nothing to move.")
+        }
+
+        // Preview: whole wallpaper, the part this screen shows is bright
+        Item {
+            Layout.fillWidth: true
+            implicitHeight: wpImage.status === Image.Ready ? Math.min(240, width * wallpaperPosition.imgH / Math.max(1, wallpaperPosition.imgW)) : 0
+            visible: wpImage.status === Image.Ready
+
+            Item {
+                id: previewBox
+                anchors.centerIn: parent
+                height: parent.height
+                width: height * wallpaperPosition.imgW / Math.max(1, wallpaperPosition.imgH)
+
+                Image {
+                    id: wpImage
+                    anchors.fill: parent
+                    source: wallpaperPosition.wpPath ? "file://" + wallpaperPosition.wpPath : ""
+                    sourceSize.width: 640
+                    fillMode: Image.Stretch
+                    asynchronous: true
+                    smooth: true
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#000000"
+                    opacity: 0.55
+                }
+                Item {
+                    id: visibleRect
+                    x: (1 - wallpaperPosition.visW) * wallpaperPosition.fx * previewBox.width
+                    y: (1 - wallpaperPosition.visH) * wallpaperPosition.fy * previewBox.height
+                    width: wallpaperPosition.visW * previewBox.width
+                    height: wallpaperPosition.visH * previewBox.height
+                    clip: true
+
+                    Image {
+                        x: -visibleRect.x
+                        y: -visibleRect.y
+                        width: previewBox.width
+                        height: previewBox.height
+                        source: wpImage.source
+                        sourceSize.width: 640
+                        asynchronous: true
+                        smooth: true
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        border.width: 3
+                        border.color: Appearance.colors.colPrimary
+                        radius: 4
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    preventStealing: true
+                    enabled: wallpaperPosition.canMoveX || wallpaperPosition.canMoveY
+                    cursorShape: !enabled ? Qt.ArrowCursor : (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
+
+                    function moveTo(mx, my) {
+                        // Centre the bright box on the mouse
+                        const nx = wallpaperPosition.canMoveX ? (mx / width - wallpaperPosition.visW / 2) / (1 - wallpaperPosition.visW) : wallpaperPosition.fx;
+                        const ny = wallpaperPosition.canMoveY ? (my / height - wallpaperPosition.visH / 2) / (1 - wallpaperPosition.visH) : wallpaperPosition.fy;
+                        wallpaperPosition.setPos(nx, ny);
+                    }
+                    onPressed: mouse => moveTo(mouse.x, mouse.y)
+                    onPositionChanged: mouse => {
+                        if (!pressed) return;
+                        moveTo(mouse.x, mouse.y);
+                    }
+                }
+            }
+        }
+
+        ConfigSlider {
+            id: xSlider
+            visible: wallpaperPosition.canMoveX
+            text: Translation.tr("Left ↔ Right")
+            buttonIcon: "swap_horiz"
+            from: 0
+            to: 100
+            stopIndicatorValues: [50]
+            value: wallpaperPosition.fx * 100
+            onValueChanged: {
+                if (!wallpaperPosition.ready || Math.abs(value / 100 - wallpaperPosition.fx) <= 0.001) return;
+                wallpaperPosition.setPos(value / 100, wallpaperPosition.fy);
+            }
+        }
+        ConfigSlider {
+            id: ySlider
+            visible: wallpaperPosition.canMoveY
+            text: Translation.tr("Top ↕ Bottom")
+            buttonIcon: "swap_vert"
+            from: 0
+            to: 100
+            stopIndicatorValues: [50]
+            value: wallpaperPosition.fy * 100
+            onValueChanged: {
+                if (!wallpaperPosition.ready || Math.abs(value / 100 - wallpaperPosition.fy) <= 0.001) return;
+                wallpaperPosition.setPos(wallpaperPosition.fx, value / 100);
+            }
+        }
+        RippleButtonWithIcon {
+            visible: wallpaperPosition.canMoveX || wallpaperPosition.canMoveY
+            materialIcon: "center_focus_strong"
+            mainText: Translation.tr("Center")
+            onClicked: wallpaperPosition.setPos(0.5, 0.5)
         }
     }
 }
