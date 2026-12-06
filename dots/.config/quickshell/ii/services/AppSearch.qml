@@ -5,7 +5,7 @@ import qs.modules.common.functions
 import Quickshell
 
 /**
- * - Eases fuzzy searching for applications by name
+ * - Eases fuzzy searching for applications by name, desktop ID, generic name, and keywords
  * - Guesses icon name for window class name
  */
 Singleton {
@@ -48,8 +48,16 @@ Singleton {
             ))
     )
     
+    function searchableText(app: DesktopEntry): string {
+        const id = app.id ?? "";
+        const idTail = id.includes(".") ? id.split(".").slice(-1)[0] : id;
+        const genericName = app.genericName ?? "";
+        const keywords = (app.keywords ?? []).join(" ");
+        return `${app.name} ${id} ${idTail} ${genericName} ${keywords}`;
+    }
+
     readonly property var preppedNames: list.map(a => ({
-        name: Fuzzy.prepare(`${a.name} `),
+        name: Fuzzy.prepare(`${searchableText(a)} `),
         entry: a
     }))
 
@@ -62,7 +70,7 @@ Singleton {
         if (root.sloppySearch) {
             const results = list.map(obj => ({
                 entry: obj,
-                score: Levendist.computeScore(obj.name.toLowerCase(), search.toLowerCase())
+                score: Levendist.computeScore(searchableText(obj).toLowerCase(), search.toLowerCase())
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
             return results
