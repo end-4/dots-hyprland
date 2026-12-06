@@ -49,7 +49,8 @@ Variants {
             return enabled && sensitiveWallpaper && sensitiveNetwork;
         }
         readonly property real parallaxRation: Config.options.background.parallax.workspaceZoom
-        property real minSuitableScale: 1 // Some reasonable init, to be updated
+        // Recomputed from the current screen size, so rotating a monitor (landscape <-> portrait) re-fits the wallpaper
+        property real minSuitableScale: (wallpaperWidth > 0 && wallpaperHeight > 0) ? Math.max(screen.width / wallpaperWidth, screen.height / wallpaperHeight) : 1
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
         property int wallpaperWidth: modelData.width // Some reasonable init value, to be updated
         property int wallpaperHeight: modelData.height // Some reasonable init value, to be updated
@@ -111,7 +112,6 @@ Variants {
                 onStreamFinished: {
                     const output = wallpaperSizeOutputCollector.text;
                     const [width, height] = output.split(" ").map(Number);
-                    const [screenWidth, screenHeight] = [bgRoot.screen.width, bgRoot.screen.height];
                     bgRoot.wallpaperWidth = width;
                     bgRoot.wallpaperHeight = height;
 
@@ -119,7 +119,7 @@ Variants {
                     // Small picture; scale > 1; will zoom in the picture
                     // Big picture; scale < 1; will zoom out the picture
                     // Choose max number so every side will fit
-                    bgRoot.minSuitableScale = Math.max(screenWidth / width, screenHeight / height);
+                    // minSuitableScale is a binding on the screen + wallpaper size (see above)
                 }
             }
         }
