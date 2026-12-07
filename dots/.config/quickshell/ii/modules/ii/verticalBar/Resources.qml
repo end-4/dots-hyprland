@@ -37,6 +37,14 @@ MouseArea {
             warningThreshold: Config.options.bar.resources.cpuWarningThreshold
         }
 
+        Resource {
+            Layout.alignment: Qt.AlignHCenter
+            iconName: "developer_board"
+            percentage: ResourceUsage.gpuUsage
+            warningThreshold: Config.options.bar.resources.gpuWarningThreshold
+            visible: ResourceUsage.gpuAvailable && Config.options.bar.resources.alwaysShowGpu
+        }
+
     }
 
     Bar.ResourcesPopup {

@@ -90,5 +90,34 @@ StyledPopup {
                 }
             }
         }
+
+        Column {
+            visible: ResourceUsage.gpuAvailable
+            anchors.top: parent.top
+            spacing: 8
+
+            StyledPopupHeaderRow {
+                icon: "developer_board"
+                label: "GPU"
+            }
+            Column {
+                spacing: 4
+                StyledPopupValueRow {
+                    icon: "bolt"
+                    label: Translation.tr("Load:")
+                    value: `${Math.round(ResourceUsage.gpuUsage * 100)}%`
+                }
+                StyledPopupValueRow {
+                    icon: "memory"
+                    label: "VRAM:"
+                    value: `${(ResourceUsage.gpuMemoryUsed / 1024).toFixed(1)} / ${(ResourceUsage.gpuMemoryTotal / 1024).toFixed(1)} GB`
+                }
+                StyledPopupValueRow {
+                    icon: "device_thermostat"
+                    label: Translation.tr("Temperature:")
+                    value: `${Math.round(ResourceUsage.gpuTemperature)}°C`
+                }
+            }
+        }
     }
 }
