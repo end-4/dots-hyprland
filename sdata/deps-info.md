@@ -232,3 +232,7 @@ Extra dependencies.
 ## illogical-impulse-microtex-git
 - [source](https://github.com/NanoMichael/MicroTeX)
 - This package will be installed as `/opt/MicroTeX`.
+
+## Optional: screen auto-rotation
+- `iio-sensor-proxy`
+  - Only installed when auto-rotation is wanted (automatic on a Lenovo Yoga, otherwise asked during `./setup install`, default No, or `--autorotate`). Provides `monitor-sensor`, the fallback of `hypr/hyprland/scripts/autorotate.py` for hardware whose accelerometer cannot be read directly.

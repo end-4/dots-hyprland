@@ -19,6 +19,30 @@ function setup_user_group(){
     x sudo usermod -aG video,i2c,input "$(whoami)"
   fi
 }
+function setup_autorotate(){
+  # Screen auto-rotation for convertibles/tablets (hypr/hyprland/scripts/autorotate.py). Opt-in: on for a Lenovo Yoga, otherwise asked (default: No).
+  local script="${REPO_ROOT}/dots/.config/hypr/hyprland/scripts/autorotate.py"
+  local want="${AUTOROTATE:-}"
+  if [[ -z "$want" ]]; then
+    if python3 "$script" is-yoga 2>/dev/null; then
+      want=yes
+      echo -e "${STY_GREEN}Lenovo Yoga detected: screen auto-rotation will be enabled.${STY_RST}"
+    elif [[ "$ask" != "false" ]]; then
+      local a; read -p "Rotate the screen with the device (for convertibles and tablets)? [y/N] " a
+      case "$a" in [yY]|[yY][eE][sS]) want=yes;; *) want=no;; esac
+    else
+      want=no
+    fi
+  fi
+  [[ "$want" == "yes" ]] || return 0
+  case "$OS_GROUP_ID" in
+    arch) x sudo pacman -S --needed --noconfirm iio-sensor-proxy;;
+    fedora) x sudo dnf install -y iio-sensor-proxy;;
+    gentoo) x sudo emerge --ask=n --noreplace sys-apps/iio-sensor-proxy;;
+    *) echo -e "${STY_YELLOW}Please install iio-sensor-proxy with your package manager (it provides monitor-sensor).${STY_RST}";;
+  esac
+  python3 "$script" enable
+}
 #####################################################################################
 # These python packages are installed using uv into the venv (virtual environment). Once the folder of the venv gets deleted, they are all gone cleanly. So it's considered as setups, not dependencies.
 showfun install-python-packages
@@ -26,6 +50,9 @@ v install-python-packages
 
 showfun setup_user_group
 v setup_user_group
+
+showfun setup_autorotate
+v setup_autorotate
 
 if [[ -d /run/systemd/system ]]; then
   if systemctl --version >/dev/null 2>&1; then

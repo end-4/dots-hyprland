@@ -33,6 +33,7 @@ AbstractQuickPanel {
         NightLight {}
         GameMode {}
         IdleInhibitor {}
+        AutoRotate {}
         EasyEffectsToggle {}
         CloudflareWarp {}
     }
