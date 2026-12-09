@@ -2,7 +2,7 @@ pragma Singleton
 import qs.modules.common
 import QtQuick
 import Quickshell
-import Quickshell.Wayland
+import Quickshell.Io
 
 /**
  * A nice wrapper for date and time strings.
@@ -10,18 +10,20 @@ import Quickshell.Wayland
 Singleton {
     id: root
 
-    property alias inhibit: idleInhibitor.enabled
-    inhibit: false
+    property bool inhibit: false
+
+    function restoreInhibit() {
+        if (Persistent.ready && !Persistent.isNewHyprlandInstance)
+            root.inhibit = Persistent.states.idle.inhibit;
+        else if (Persistent.ready)
+            Persistent.states.idle.inhibit = root.inhibit;
+    }
+
+    Component.onCompleted: restoreInhibit()
 
     Connections {
         target: Persistent
-        function onReadyChanged() {
-            if (!Persistent.isNewHyprlandInstance) {
-                root.inhibit = Persistent.states.idle.inhibit;
-            } else {
-                Persistent.states.idle.inhibit = root.inhibit;
-            }
-        }
+        function onReadyChanged() { root.restoreInhibit(); }
     }
 
     function toggleInhibit(active = null) {
@@ -33,22 +35,15 @@ Singleton {
         Persistent.states.idle.inhibit = root.inhibit;
     }
 
-    IdleInhibitor {
-        id: idleInhibitor
-        window: PanelWindow {
-            // Inhibitor requires a "visible" surface
-            // Actually not lol
-            implicitWidth: 0
-            implicitHeight: 0
-            color: "transparent"
-            // Just in case...
-            anchors {
-                right: true
-                bottom: true
-            }
-            // Make it not interactable
-            mask: Region {
-                item: null
+    Process {
+        // EOF releases the idle inhibitor even if Quickshell exits unexpectedly.
+        command: ["sh", "-c", "exec \"$(command -v systemd-inhibit || command -v elogind-inhibit)\" --what=idle --who=Quickshell --why='Keep system awake' --mode=block cat"]
+        running: root.inhibit
+        stdinEnabled: true
+        onExited: (code, status) => {
+            if (root.inhibit) {
+                console.warn("Keep system awake inhibitor exited:", code, status);
+                root.toggleInhibit(false);
             }
         }
     }
