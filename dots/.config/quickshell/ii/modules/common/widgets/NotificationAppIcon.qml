@@ -9,7 +9,40 @@ import Quickshell.Services.Notifications
 MaterialShape { // App icon
     id: root
     property var appIcon: ""
+    property var desktopEntry: ""
+    property var appName: ""
     property var summary: ""
+    // A notification's picture can be gone: the app deleted its temp file (Chrome), or the shell restarted and the
+    // in-memory image (image://qsimage/...) went with it. Fall back to the app icon, then to a Material symbol.
+    property string brokenImage: ""
+    property string brokenIconFile: ""
+    readonly property string imageSource: {
+        const img = (root.image ?? "").toString();
+        const named = img.match(/^image:\/\/icon\/([^?]*)/);
+        if (!named) return img;
+        // Load paths as files: the icon provider reports success for a missing file and draws a checkerboard
+        if (named[1].startsWith("/")) return "file://" + named[1];
+        return Quickshell.hasThemeIcon(named[1]) ? img : "";
+    }
+    readonly property bool hasImage: imageSource !== "" && imageSource !== brokenImage
+
+    readonly property bool appIconIsFile: /^(file:\/\/|\/)/.test((root.appIcon ?? "").toString())
+    readonly property string iconFile: !appIconIsFile ? "" : appIcon.toString().startsWith("/") ? "file://" + appIcon : appIcon.toString()
+    readonly property string iconSource: {
+        if (iconFile !== "" && iconFile !== brokenIconFile) return iconFile;
+        const entry = (root.desktopEntry ?? "").toString();
+        // Desktop entries browsers generate for web apps: chrome-xxxx-Default, msedge-xxxx-Default...
+        const browser = entry.match(/^(chrome|chromium|msedge|brave|vivaldi)-/)?.[1] ?? "";
+        const names = [
+            appIconIsFile ? "" : (root.appIcon ?? "").toString(),
+            ({ "chrome": "google-chrome", "msedge": "microsoft-edge" })[browser] ?? browser,
+            entry,     // Telegram leaves app_icon empty and only sets desktop-entry
+            (root.appName ?? "").toString().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")   // Google Chrome → google-chrome
+        ];
+        const found = names.find(n => n !== "" && Quickshell.hasThemeIcon(n));
+        return found ? Quickshell.iconPath(found) : "";
+    }
+    readonly property bool hasIcon: iconSource !== ""
     property var urgency: NotificationUrgency.Normal
     property bool isUrgent: urgency === NotificationUrgency.Critical
     property var image: ""
@@ -30,7 +63,7 @@ MaterialShape { // App icon
     color: isUrgent ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSecondaryContainer
     Loader {
         id: materialSymbolLoader
-        active: root.appIcon == "" && root.image == ""
+        active: !root.hasIcon && !root.hasImage
         anchors.fill: parent
         sourceComponent: MaterialSymbol {
             text: {
@@ -48,18 +81,19 @@ MaterialShape { // App icon
     }
     Loader {
         id: appIconLoader
-        active: root.image == "" && root.appIcon != ""
+        active: !root.hasImage && root.hasIcon
         anchors.centerIn: parent
         sourceComponent: IconImage {
             id: appIconImage
             implicitSize: root.appIconSize
-            asynchronous: true
-            source: Quickshell.iconPath(root.appIcon, "image-missing")
+            asynchronous: false   // KDE's icon loader isn't thread-safe, icons randomly go missing when async
+            source: root.iconSource
+            onStatusChanged: if (status === Image.Error && root.iconFile !== "") root.brokenIconFile = root.iconFile
         }
     }
     Loader {
         id: notifImageLoader
-        active: root.image != ""
+        active: root.hasImage
         anchors.fill: parent
         sourceComponent: Item {
             anchors.fill: parent
@@ -68,7 +102,8 @@ MaterialShape { // App icon
                 anchors.fill: parent
                 readonly property int size: parent.width
 
-                source: root.image
+                source: root.imageSource
+                onStatusChanged: if (status === Image.Error) root.brokenImage = root.imageSource
                 fillMode: Image.PreserveAspectCrop
                 cache: false
                 antialiasing: true
@@ -85,13 +120,14 @@ MaterialShape { // App icon
             }
             Loader {
                 id: notifImageAppIconLoader
-                active: root.appIcon != ""
+                active: root.hasIcon
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
                 sourceComponent: IconImage {
                     implicitSize: root.smallAppIconSize
-                    asynchronous: true
-                    source: Quickshell.iconPath(root.appIcon, "image-missing")
+                    asynchronous: false   // KDE's icon loader isn't thread-safe, icons randomly go missing when async
+                    source: root.iconSource
+                    onStatusChanged: if (status === Image.Error && root.iconFile !== "") root.brokenIconFile = root.iconFile
                 }
             }
         }
