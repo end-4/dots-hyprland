@@ -65,12 +65,39 @@ Singleton {
         running: true
         onTriggered: () => {
             const index = root.list.findIndex((notif) => notif.notificationId === notificationId);
-            const notifObject = root.list[index];
-            print("[Notifications] Notification timer triggered for ID: " + notificationId + ", transient: " + notifObject?.isTransient);
-            if (notifObject.isTransient) root.discardNotification(notificationId);
-            else root.timeoutNotification(notificationId);
-            destroy()
+            const notifObject = index !== -1 ? root.list[index] : null;
+            if (notifObject) {
+                print("[Notifications] Notification timer triggered for ID: " + notificationId + ", transient: " + notifObject.isTransient);
+                notifObject.timer = null;
+                if (notifObject.isTransient)
+                    root.discardNotification(notificationId);
+                else
+                    root.timeoutNotification(notificationId);
+            }
+            destroy();
         }
+    }
+
+    function _destroyNotif(notif) {
+        if (!notif)
+            return;
+        if (notif.timer) {
+            notif.timer.stop();
+            notif.timer.destroy();
+            notif.timer = null;
+        }
+        notif.destroy();
+    }
+
+    Timer {
+        id: saveTimer
+        interval: 500
+        repeat: false
+        onTriggered: notifFileView.setText(stringifyList(root.list))
+    }
+
+    function _scheduleSave() {
+        saveTimer.restart();
     }
 
     property bool silent: false
@@ -94,18 +121,15 @@ Singleton {
     }
     
     onListChanged: {
-        // Update latest time for each app
-        root.list.forEach((notif) => {
-            if (!root.latestTimeForApp[notif.appName] || notif.time > root.latestTimeForApp[notif.appName]) {
-                root.latestTimeForApp[notif.appName] = Math.max(root.latestTimeForApp[notif.appName] || 0, notif.time);
+        // Rebuild latest time for each app in a single pass
+        const latest = {};
+        for (let i = 0; i < root.list.length; ++i) {
+            const notif = root.list[i];
+            if (!latest[notif.appName] || notif.time > latest[notif.appName]) {
+                latest[notif.appName] = notif.time;
             }
-        });
-        // Remove apps that no longer have notifications
-        Object.keys(root.latestTimeForApp).forEach((appName) => {
-            if (!root.list.some((notif) => notif.appName === appName)) {
-                delete root.latestTimeForApp[appName];
-            }
-        });
+        }
+        root.latestTimeForApp = latest;
     }
 
     function appNameListForGroups(groups) {
@@ -181,7 +205,7 @@ Singleton {
             }
             root.notify(newNotifObject);
             // console.log(notifToString(newNotifObject));
-            notifFileView.setText(stringifyList(root.list));
+            root._scheduleSave();
         }
     }
 
@@ -194,9 +218,10 @@ Singleton {
         const index = root.list.findIndex((notif) => notif.notificationId === id);
         const notifServerIndex = notifServer.trackedNotifications.values.findIndex((notif) => notif.id + root.idOffset === id);
         if (index !== -1) {
-            root.list.splice(index, 1);
-            notifFileView.setText(stringifyList(root.list));
-            triggerListChange()
+            const removed = root.list.splice(index, 1)[0];
+            triggerListChange();
+            root._destroyNotif(removed);
+            root._scheduleSave();
         }
         if (notifServerIndex !== -1) {
             notifServer.trackedNotifications.values[notifServerIndex].dismiss()
@@ -205,9 +230,13 @@ Singleton {
     }
 
     function discardAllNotifications() {
-        root.list = []
-        triggerListChange()
-        notifFileView.setText(stringifyList(root.list));
+        const oldList = root.list.slice(0);
+        root.list = [];
+        triggerListChange();
+        for (let i = 0; i < oldList.length; ++i) {
+            root._destroyNotif(oldList[i]);
+        }
+        root._scheduleSave();
         notifServer.trackedNotifications.values.forEach((notif) => {
             notif.dismiss()
         })
@@ -216,8 +245,12 @@ Singleton {
 
     function cancelTimeout(id) {
         const index = root.list.findIndex((notif) => notif.notificationId === id);
-        if (root.list[index] != null)
-            root.list[index].timer.stop();
+        const notif = index !== -1 ? root.list[index] : null;
+        if (notif && notif.timer) {
+            notif.timer.stop();
+            notif.timer.destroy();
+            notif.timer = null;
+        }
     }
 
     function timeoutNotification(id) {
@@ -269,6 +302,7 @@ Singleton {
         path: Qt.resolvedUrl(filePath)
         onLoaded: {
             const fileContents = notifFileView.text()
+            const oldList = root.list.slice(0);
             root.list = JSON.parse(fileContents).map((notif) => {
                 return notifComponent.createObject(root, {
                     "notificationId": notif.notificationId,
@@ -282,6 +316,9 @@ Singleton {
                     "urgency": notif.urgency,
                 });
             });
+            for (let i = 0; i < oldList.length; ++i) {
+                root._destroyNotif(oldList[i]);
+            }
             // Find largest notificationId
             let maxId = 0
             root.list.forEach((notif) => {
