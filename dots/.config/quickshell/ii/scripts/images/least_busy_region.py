@@ -2,11 +2,65 @@
 # Disclaimer: This script was ai-generated and went through minimal revision.
 
 import os
-os.environ["OPENCV_LOG_LEVEL"] = "SILENT"
-import cv2
-import numpy as np
 import argparse
+import hashlib
 import json
+
+cv2 = None
+np = None
+
+
+def _ensure_cv_imports():
+    global cv2, np
+    if cv2 is None:
+        os.environ["OPENCV_LOG_LEVEL"] = "SILENT"
+        import cv2 as _cv2
+        import numpy as _np
+        cv2 = _cv2
+        np = _np
+
+
+def _cache_path(args):
+    try:
+        real = os.path.realpath(args.image_path)
+        st = os.stat(real)
+    except OSError:
+        return None
+    key_payload = json.dumps([
+        "v1",
+        real,
+        st.st_mtime_ns,
+        st.st_size,
+        args.width,
+        args.height,
+        args.screen_width,
+        args.screen_height,
+        args.stride,
+        args.screen_mode,
+        args.largest_region,
+        args.variance_threshold,
+        args.aspect_ratio,
+        args.horizontal_padding,
+        args.vertical_padding,
+        args.busiest,
+    ], separators=(",", ":"))
+    digest = hashlib.sha256(key_payload.encode("utf-8")).hexdigest()[:24]
+    xdg_cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(xdg_cache, "quickshell", "least_busy_region", f"{digest}.json")
+
+
+def _write_cache(path, data_str):
+    if not path:
+        return
+    try:
+        cache_dir = os.path.dirname(path)
+        os.makedirs(cache_dir, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(data_str)
+        os.replace(tmp, path)
+    except OSError:
+        pass
 
 def center_crop(img, target_w, target_h):
     h, w = img.shape[:2]
@@ -315,6 +369,19 @@ def main():
     parser.add_argument("--busiest", action="store_true", help="Find the busiest region instead of the least busy")
     args = parser.parse_args()
 
+    cache_file = None if (args.visual_output or args.verbose) else _cache_path(args)
+    if cache_file and os.path.isfile(cache_file):
+        try:
+            with open(cache_file, "r", encoding="utf-8") as f:
+                cached = f.read().strip()
+            if cached:
+                print(cached)
+                return
+        except OSError:
+            pass
+
+    _ensure_cv_imports()
+
     if args.largest_region:
         center, size, var = find_largest_region(
             args.image_path,
@@ -341,14 +408,16 @@ def main():
                 screen_width=args.screen_width, screen_height=args.screen_height, screen_mode=args.screen_mode
             )
             dominant_color_hex = '#{:02x}{:02x}{:02x}'.format(*dominant_color)
-            print(json.dumps({
+            result_str = json.dumps({
                 "center_x": center[0],
                 "center_y": center[1],
                 "width": size[0],
                 "height": size[1],
                 "variance": var,
                 "dominant_color": dominant_color_hex
-            }))
+            })
+            _write_cache(cache_file, result_str)
+            print(result_str)
         else:
             print(json.dumps({"error": "No region found under the threshold."}))
         return
@@ -376,14 +445,16 @@ def main():
         screen_width=args.screen_width, screen_height=args.screen_height, screen_mode=args.screen_mode
     )
     dominant_color_hex = '#{:02x}{:02x}{:02x}'.format(*dominant_color)
-    print(json.dumps({
+    result_str = json.dumps({
         "center_x": center_x,
         "center_y": center_y,
         "width": args.width,
         "height": args.height,
         "variance": variance,
         "dominant_color": dominant_color_hex
-    }))
+    })
+    _write_cache(cache_file, result_str)
+    print(result_str)
 
 if __name__ == "__main__":
     main()
