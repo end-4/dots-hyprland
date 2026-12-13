@@ -20,7 +20,10 @@ Singleton {
         }
     }
 
-    property list<var> apps: {
+    property list<var> apps: []
+    property var _entriesByAppId: ({})
+
+    readonly property var rawAppEntries: {
         var map = new Map();
 
         // Pinned apps
@@ -43,21 +46,56 @@ Singleton {
         // Open windows
         for (const toplevel of ToplevelManager.toplevels.values) {
             if (ignoredRegexes.some(re => re.test(toplevel.appId))) continue;
-            if (!map.has(toplevel.appId.toLowerCase())) map.set(toplevel.appId.toLowerCase(), ({
+            const key = toplevel.appId.toLowerCase();
+            if (!map.has(key)) map.set(key, ({
                 pinned: false,
                 toplevels: []
             }));
-            map.get(toplevel.appId.toLowerCase()).toplevels.push(toplevel);
+            map.get(key).toplevels.push(toplevel);
         }
 
-        var values = [];
-
+        const raw = [];
         for (const [key, value] of map) {
-            values.push(appEntryComp.createObject(null, { appId: key, toplevels: value.toplevels, pinned: value.pinned }));
+            raw.push({ appId: key, toplevels: value.toplevels, pinned: value.pinned });
+        }
+        return raw;
+    }
+
+    function _syncApps() {
+        const raw = root.rawAppEntries;
+        const nextCache = {};
+        const nextApps = [];
+
+        for (let i = 0; i < raw.length; ++i) {
+            const item = raw[i];
+            let entry = root._entriesByAppId[item.appId];
+            if (entry) {
+                entry.toplevels = item.toplevels;
+                entry.pinned = item.pinned;
+            } else {
+                entry = appEntryComp.createObject(root, {
+                    appId: item.appId,
+                    toplevels: item.toplevels,
+                    pinned: item.pinned
+                });
+            }
+            nextCache[item.appId] = entry;
+            nextApps.push(entry);
         }
 
-        return values;
+        const oldCache = root._entriesByAppId;
+        root._entriesByAppId = nextCache;
+        root.apps = nextApps;
+
+        for (const key in oldCache) {
+            if (!nextCache[key] && oldCache[key]) {
+                oldCache[key].destroy();
+            }
+        }
     }
+
+    onRawAppEntriesChanged: _syncApps()
+    Component.onCompleted: _syncApps()
 
     component TaskbarAppEntry: QtObject {
         id: wrapper
