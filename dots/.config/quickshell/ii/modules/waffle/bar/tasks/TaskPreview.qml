@@ -107,11 +107,12 @@ PopupWindow {
 
                 Repeater {
                     model: ScriptModel {
-                        values: root.appEntry?.toplevels ?? []
+                        values: root.visible ? (root.appEntry?.toplevels ?? []) : []
                     }
                     delegate: WindowPreview {
                         required property var modelData
                         toplevel: modelData
+                        active: root.visible
                     }
                 }
             }

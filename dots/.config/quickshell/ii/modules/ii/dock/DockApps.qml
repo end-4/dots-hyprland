@@ -151,7 +151,7 @@ Item {
                     anchors.centerIn: parent
                     Repeater {
                         model: ScriptModel {
-                            values: previewPopup.appTopLevel?.toplevels ?? []
+                            values: (previewPopup.show || previewPopup.visible) ? (previewPopup.appTopLevel?.toplevels ?? []) : []
                         }
                         RippleButton {
                             id: windowButton
@@ -204,8 +204,8 @@ Item {
                                     ScreencopyView {
                                         id: screencopyView
                                         anchors.centerIn: parent
-                                        captureSource: windowButton.modelData
-                                        live: true
+                                        captureSource: (previewPopup.show || previewPopup.visible) ? windowButton.modelData : null
+                                        live: previewPopup.show
                                         paintCursor: true
                                         constraintSize: Qt.size(root.maxWindowPreviewWidth, root.maxWindowPreviewHeight)
                                         layer.enabled: true
