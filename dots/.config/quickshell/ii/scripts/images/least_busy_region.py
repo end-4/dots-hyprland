@@ -63,23 +63,9 @@ def find_least_busy_region(image_path, region_width=300, region_height=200, scre
         if verbose:
             print(f"Requested region_height {region_height} too large; clamping to {max_region_h}")
         region_height = max_region_h
-    # Use OpenCV's integral for fast computation
-    integral = cv2.integral(arr, sdepth=cv2.CV_64F)[1:,1:]
-    integral_sq = cv2.integral(arr**2, sdepth=cv2.CV_64F)[1:,1:]
-    def region_sum(ii, x1, y1, x2, y2):
-        # Assume bounds have been checked before calling
-        total = ii[y2, x2]
-        if x1 > 0:
-            total -= ii[y2, x1-1]
-        if y1 > 0:
-            total -= ii[y1-1, x2]
-        if x1 > 0 and y1 > 0:
-            total += ii[y1-1, x1-1]
-        return total
-    min_var = None
-    max_var = None
-    min_coords = (horizontal_padding, vertical_padding)
-    max_coords = (horizontal_padding, vertical_padding)
+    # Use OpenCV's padded integral image for vectorized O(1)-per-window computation
+    integral = cv2.integral(arr, sdepth=cv2.CV_64F)
+    integral_sq = cv2.integral(arr ** 2, sdepth=cv2.CV_64F)
     area = region_width * region_height
     x_start = horizontal_padding
     y_start = vertical_padding
@@ -89,26 +75,31 @@ def find_least_busy_region(image_path, region_width=300, region_height=200, scre
         x_end = x_start
     if y_end < y_start:
         y_end = y_start
-    for y in range(y_start, y_end + 1, stride):
-        for x in range(x_start, x_end + 1, stride):
-            x1, y1 = x, y
-            x2, y2 = x + region_width - 1, y + region_height - 1
-            if x2 >= w or y2 >= h:
-                continue  # Skip out-of-bounds window
-            s = region_sum(integral, x1, y1, x2, y2)
-            s2 = region_sum(integral_sq, x1, y1, x2, y2)
-            mean = s / area
-            var = (s2 / area) - (mean ** 2)
-            if (min_var is None) or (var < min_var):
-                min_var = var
-                min_coords = (x, y)
-            if (max_var is None) or (var > max_var):
-                max_var = var
-                max_coords = (x, y)
-    if busiest:
-        return max_coords, max_var
-    else:
-        return min_coords, min_var
+
+    ys = np.arange(y_start, min(y_end + 1, h - region_height + 1), stride)
+    xs = np.arange(x_start, min(x_end + 1, w - region_width + 1), stride)
+    if ys.size == 0 or xs.size == 0:
+        return (horizontal_padding, vertical_padding), None
+
+    yy = ys[:, None]
+    xx = xs[None, :]
+    s = (
+        integral[yy + region_height, xx + region_width]
+        - integral[yy, xx + region_width]
+        - integral[yy + region_height, xx]
+        + integral[yy, xx]
+    )
+    s2 = (
+        integral_sq[yy + region_height, xx + region_width]
+        - integral_sq[yy, xx + region_width]
+        - integral_sq[yy + region_height, xx]
+        + integral_sq[yy, xx]
+    )
+    mean = s / area
+    var = (s2 / area) - (mean ** 2)
+    flat_idx = int(np.argmax(var) if busiest else np.argmin(var))
+    yi, xi = np.unravel_index(flat_idx, var.shape)
+    return (int(xs[xi]), int(ys[yi])), float(var[yi, xi])
 
 def find_largest_region(image_path, screen_width=None, screen_height=None, verbose=False, stride=2, screen_mode="fill", threshold=100.0, aspect_ratio=1.0, horizontal_padding=50, vertical_padding=50):
     img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
