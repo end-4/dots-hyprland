@@ -153,11 +153,25 @@ Singleton {
     }
 
     // Status update
+    property bool _pendingStatusUpdate: false
+
     function update() {
-        updateConnectionType.startCheck();
-        wifiStatusProcess.running = true
-        updateNetworkName.running = true;
-        updateNetworkStrength.running = true;
+        updateDebounceTimer.restart();
+    }
+
+    function _runStatusUpdate() {
+        if (statusProc.running) {
+            root._pendingStatusUpdate = true;
+            return;
+        }
+        statusProc.running = true;
+    }
+
+    Timer {
+        id: updateDebounceTimer
+        interval: 250
+        repeat: false
+        onTriggered: root._runStatusUpdate()
     }
 
     Process {
@@ -170,95 +184,91 @@ Singleton {
     }
 
     Process {
-        id: updateConnectionType
-        property string buffer
-        command: ["sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
+        id: statusProc
         running: true
-        function startCheck() {
-            buffer = "";
-            updateConnectionType.running = true;
-        }
-        stdout: SplitParser {
-            onRead: data => {
-                updateConnectionType.buffer += data + "\n";
-            }
-        }
-        onExited: (exitCode, exitStatus) => {
-            const lines = updateConnectionType.buffer.trim().split('\n');
-            const connectivity = lines.pop() // none, limited, full
-            let hasEthernet = false;
-            let hasWifi = false;
-            let wifiStatus = "disconnected";
-            lines.forEach(line => {
-                if (line.includes("ethernet") && line.includes("connected"))
-                    hasEthernet = true;
-                else if (line.includes("wifi:")) {
-                    if (line.includes("disconnected")) {
-                        wifiStatus = "disconnected"
-                    }
-                    else if (line.includes("connected")) {
-                        hasWifi = true;
-                        wifiStatus = "connected"
-
-                        if (connectivity === "limited") {
-                            hasWifi = false;
-                            wifiStatus = "limited"
-                        }
-                    }
-                    else if (line.includes("connecting")) {
-                        wifiStatus = "connecting"
-                    }
-                    else if (line.includes("unavailable")) {
-                        wifiStatus = "disabled"
-                    }
-                }
-            });
-            root.wifiStatus = wifiStatus;
-            root.ethernet = hasEthernet;
-            root.wifi = hasWifi;
-        }
-    }
-
-    Process {
-        id: updateNetworkName
-        command: ["sh", "-c", "nmcli -t -f NAME c show --active | head -1"]
-        running: true
-        stdout: SplitParser {
-            onRead: data => {
-                root.networkName = data;
-            }
-        }
-    }
-
-    Process {
-        id: updateNetworkStrength
-        running: true
-        command: ["sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi | awk '/^\\*/{if (NR!=1) {print $2}}'"]
-        stdout: SplitParser {
-            onRead: data => {
-                root.networkStrength = parseInt(data);
-            }
-        }
-    }
-
-    Process {
-        id: wifiStatusProcess
-        command: ["nmcli", "radio", "wifi"]
-        Component.onCompleted: running = true
         environment: ({
             LANG: "C",
             LC_ALL: "C"
         })
+        command: ["sh", "-c", 'printf "===STATUS===\\n"; nmcli -t -f TYPE,STATE d status; printf "===CONN===\\n"; nmcli -t -f CONNECTIVITY g; printf "===RADIO===\\n"; nmcli radio wifi; printf "===ACTIVE===\\n"; nmcli -t -f NAME c show --active | head -n 1; printf "===SIGNAL===\\n"; nmcli -t -f IN-USE,SIGNAL d w']
         stdout: StdioCollector {
             onStreamFinished: {
-                root.wifiEnabled = text.trim() === "enabled";
+                const sections = {};
+                let current = "";
+                const rawLines = text.split("\n");
+                for (let i = 0; i < rawLines.length; ++i) {
+                    const line = rawLines[i];
+                    if (line.startsWith("===") && line.endsWith("===")) {
+                        current = line.slice(3, -3);
+                        sections[current] = [];
+                    } else if (current) {
+                        sections[current].push(line);
+                    }
+                }
+
+                const statusLines = sections["STATUS"] ?? [];
+                const connectivity = (sections["CONN"] ?? []).join("").trim();
+                let hasEthernet = false;
+                let hasWifi = false;
+                let wifiStatus = "disconnected";
+                for (let i = 0; i < statusLines.length; ++i) {
+                    const line = statusLines[i];
+                    if (line.includes("ethernet") && line.includes("connected")) {
+                        hasEthernet = true;
+                    } else if (line.includes("wifi:")) {
+                        if (line.includes("disconnected")) {
+                            wifiStatus = "disconnected";
+                        } else if (line.includes("connected")) {
+                            hasWifi = true;
+                            wifiStatus = "connected";
+                            if (connectivity === "limited") {
+                                hasWifi = false;
+                                wifiStatus = "limited";
+                            }
+                        } else if (line.includes("connecting")) {
+                            wifiStatus = "connecting";
+                        } else if (line.includes("unavailable")) {
+                            wifiStatus = "disabled";
+                        }
+                    }
+                }
+                root.wifiStatus = wifiStatus;
+                root.ethernet = hasEthernet;
+                root.wifi = hasWifi;
+
+                const radio = (sections["RADIO"] ?? []).join("").trim();
+                const wasWifiEnabled = root.wifiEnabled;
+                root.wifiEnabled = (radio === "enabled");
+
+                const activeName = (sections["ACTIVE"] ?? []).find(l => l.length > 0) ?? "";
+                root.networkName = activeName;
+
+                const signalLines = sections["SIGNAL"] ?? [];
+                for (let i = 0; i < signalLines.length; ++i) {
+                    if (signalLines[i].startsWith("*:")) {
+                        const val = parseInt(signalLines[i].slice(2));
+                        if (!isNaN(val))
+                            root.networkStrength = val;
+                        break;
+                    }
+                }
+
+                if (root.wifiEnabled && (!wasWifiEnabled || root.wifiNetworks.length === 0)) {
+                    getNetworks.running = true;
+                }
+            }
+        }
+        onExited: {
+            if (root._pendingStatusUpdate) {
+                root._pendingStatusUpdate = false;
+                updateDebounceTimer.restart();
             }
         }
     }
 
     Process {
         id: getNetworks
-        running: true
+        running: false
         command: ["nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "d", "w"]
         environment: ({
             LANG: "C",
