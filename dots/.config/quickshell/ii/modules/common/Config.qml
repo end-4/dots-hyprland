@@ -582,6 +582,11 @@ Singleton {
                 property int adviseUpdateThreshold: 75 // packages
                 property int stronglyAdviseUpdateThreshold: 200 // packages
             }
+
+            property JsonObject dotsUpdate: JsonObject {
+                property bool enableCheck: false // periodic check of the dots checkout against upstream
+                property int checkIntervalHours: 12 // hours
+            }
             
             property JsonObject wallpaperSelector: JsonObject {
                 property bool useSystemFileDialog: false
