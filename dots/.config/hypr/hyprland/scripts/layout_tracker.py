@@ -184,16 +184,54 @@ def runtime_dir():
     return Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "hypr"
 
 
+def instance_alive(sig):
+    """True when this signature belongs to a live, responding Hyprland."""
+    env = dict(os.environ, HYPRLAND_INSTANCE_SIGNATURE=sig)
+    try:
+        out = subprocess.run(
+            ["hyprctl", "-j", "devices"], env=env, capture_output=True,
+            text=True, timeout=2,
+        ).stdout
+        return bool(json.loads(out).get("keyboards"))
+    except (ValueError, subprocess.SubprocessError, OSError):
+        return False
+
+
 def find_signature():
     """The running Hyprland instance. Works from a systemd user service,
-    where HYPRLAND_INSTANCE_SIGNATURE is not set."""
+    where HYPRLAND_INSTANCE_SIGNATURE may be stale after a restart."""
+    socks = sorted(
+        runtime_dir().glob("*/.socket2.sock"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    candidates = [sock.parent.name for sock in socks]
     sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
-    if sig and (runtime_dir() / sig / ".socket2.sock").exists():
-        return sig
-    socks = list(runtime_dir().glob("*/.socket2.sock"))
-    if not socks:
-        return None
-    return max(socks, key=lambda p: p.stat().st_mtime).parent.name
+    if sig and sig not in candidates:
+        candidates.append(sig)  # last resort: an env-only instance
+    for candidate in candidates:
+        if instance_alive(candidate):
+            return candidate
+    return None
+
+
+def newer_instance(sig):
+    """A newer live Hyprland than sig, e.g. after a new login session."""
+    base = runtime_dir()
+    current = base / sig / ".socket2.sock"
+    try:
+        mtime = current.stat().st_mtime
+    except OSError:
+        return True
+    for sock in base.glob("*/.socket2.sock"):
+        if sock == current:
+            continue
+        try:
+            if sock.stat().st_mtime > mtime and instance_alive(sock.parent.name):
+                return sock.parent.name
+        except OSError:
+            continue
+    return None
 
 
 class Hypr:
@@ -378,6 +416,8 @@ class Daemon:
                 else:
                     self.tick()
                 self.maybe_flush()
+                if newer_instance(self.h.sig):
+                    return  # a newer login session took over; reattach above
         finally:
             self.tick()
             self.maybe_flush(force=True)
