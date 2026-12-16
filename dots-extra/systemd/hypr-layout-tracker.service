@@ -7,6 +7,9 @@ Description=Per-window keyboard layouts for Hyprland that learn your habits
 
 [Service]
 Type=simple
+# The tracker discovers the live instance itself; an inherited signature
+# becomes stale as soon as Hyprland restarts.
+Environment=HYPRLAND_INSTANCE_SIGNATURE=
 ExecStart=/usr/bin/env python3 %h/.config/hypr/hyprland/scripts/layout_tracker.py daemon
 Restart=on-failure
 RestartSec=3
