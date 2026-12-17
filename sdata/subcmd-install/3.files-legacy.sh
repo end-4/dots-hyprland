@@ -30,7 +30,7 @@ esac
 case "${SKIP_FISH}" in
   true) true;;
   *)
-    install_dir__sync_exclude dots/.config/fish "$XDG_CONFIG_HOME"/fish "conf.d"
+    install_dir__sync_exclude dots/.config/fish "$XDG_CONFIG_HOME"/fish "conf.d" "functions"
     ;;
 esac
 

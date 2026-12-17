@@ -20,7 +20,7 @@ patterns:
   - from: "dots/.config/fish"
     to: "$XDG_CONFIG_HOME/fish"
     mode: "sync"
-    excludes: ["conf.d"]
+    excludes: ["conf.d", "functions"]
     condition:
       type: "shell"
       value: "fish"
