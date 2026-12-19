@@ -43,7 +43,12 @@ ColumnLayout {
         Layout.fillHeight: false
         Layout.fillWidth: true
         Layout.bottomMargin: 6
-        model: root.devices.map(node => Audio.friendlyDeviceName(node))
+        textRole: "title"
+        subTextRole: "subtitle"
+        model: root.devices.map(node => ({
+            title: Audio.friendlyDeviceName(node),
+            subtitle: node.nickname && node.description && node.nickname !== node.description ? node.description : ""
+        }))
         currentIndex: root.devices.findIndex(item => {
             if (root.isSink) {
                 return item.id === Pipewire.defaultAudioSink?.id

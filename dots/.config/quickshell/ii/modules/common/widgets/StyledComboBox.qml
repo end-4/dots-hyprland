@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
@@ -11,13 +12,55 @@ ComboBox {
     id: root
 
     property string buttonIcon: ""
+    property string subTextRole: ""
+    readonly property string currentSubtitle: subTextRole && currentIndex >= 0 ? model[currentIndex]?.[subTextRole] ?? "" : ""
     property real buttonRadius: height / 2
     property color colBackground: Appearance.colors.colSecondaryContainer
     property color colBackgroundHover: Appearance.colors.colSecondaryContainerHover
     property color colBackgroundActive: Appearance.colors.colSecondaryContainerActive
 
-    implicitHeight: 40
+    implicitHeight: currentSubtitle ? 56 : 40
     Layout.fillWidth: true
+
+    component ComboLabel: ColumnLayout {
+        id: label
+        required property T.Control control
+        required property string title
+        required property string subtitle
+        required property color textColor
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        spacing: 2
+
+        StyledText {
+            id: titleText
+            Layout.fillWidth: true
+            text: label.title
+            color: label.textColor
+            elide: Text.ElideRight
+        }
+
+        StyledText {
+            id: subtitleText
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: label.subtitle
+            color: label.textColor
+            opacity: 0.7
+            font.pixelSize: Appearance.font.pixelSize.smaller
+            elide: Text.ElideMiddle
+        }
+
+        StyledToolTip {
+            parent: label.control
+            delay: 500
+            maximumTextWidth: Math.max(1, label.control.width - horizontalPadding * 4)
+            text: titleText.truncated ? [label.title, label.subtitle].filter(Boolean).join("\n") : label.subtitle
+            extraVisibleCondition: root.subTextRole.length > 0 && !label.control.down
+                && (label.control === root ? !root.popup.visible : root.popup.visible)
+                && (titleText.truncated || subtitleText.truncated)
+        }
+    }
 
     background: Rectangle {
         radius: root.buttonRadius
@@ -60,7 +103,7 @@ ComboBox {
 
             Loader {
                 Layout.alignment: Qt.AlignVCenter
-                active: root.buttonIcon.length > 0 || (root.currentIndex >= 0 && typeof root.model[root.currentIndex] === 'object' && root.model[root.currentIndex]?.icon)
+                active: root.buttonIcon.length > 0 || (root.currentIndex >= 0 && typeof root.model[root.currentIndex] === 'object' && !!root.model[root.currentIndex]?.icon)
                 visible: active
                 sourceComponent: MaterialSymbol {
                     text: {
@@ -74,13 +117,11 @@ ComboBox {
                 }
             }
 
-            StyledText {
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-                color: Appearance.colors.colOnSecondaryContainer
-                text: root.displayText
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
+            ComboLabel {
+                control: root
+                title: root.displayText
+                subtitle: root.currentSubtitle
+                textColor: Appearance.colors.colOnSecondaryContainer
             }
         }
     }
@@ -88,7 +129,8 @@ ComboBox {
     delegate: ItemDelegate {
         id: itemDelegate
         width: ListView.view ? ListView.view.width : root.width
-        implicitHeight: 40
+        readonly property string subtitle: root.subTextRole ? model[root.subTextRole] ?? "" : ""
+        implicitHeight: subtitle ? 56 : 40
 
         required property var model
         required property int index
@@ -146,13 +188,11 @@ ComboBox {
                 }
             }
 
-            StyledText {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Appearance.font.pixelSize.larger
-                color: itemDelegate.colText
-                text: itemDelegate.model[root.textRole]
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
+            ComboLabel {
+                control: itemDelegate
+                title: itemDelegate.model[root.textRole]
+                subtitle: itemDelegate.subtitle
+                textColor: itemDelegate.colText
             }
         }
     }
