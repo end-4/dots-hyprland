@@ -109,7 +109,10 @@ Singleton {
                         [ -n "$identity" ] && printf '802-1x.identity:%s\\n' "$(passwd_file_value "$identity")"
                     ) ;;
             esac
-            printf 'set %s %s\\nsave persistent\\nquit\\n' "$2" "$PASSWORD" | nmcli connection edit uuid "$1" > /dev/null
+            # Reset the flags so NetworkManager stores the secret: it doesn't for an agent-owned or not-saved one, and
+            # there's usually no secret agent to hand it over (ConflictKiller stops kded6). The editor's set would keep
+            # flags already set, so they're removed instead
+            printf 'remove %s-flags\\nset %s %s\\nsave persistent\\nquit\\n' "$2" "$2" "$PASSWORD" | nmcli connection edit uuid "$1" > /dev/null
             exec nmcli --wait 30 connection up uuid "$1"
         }
     `
