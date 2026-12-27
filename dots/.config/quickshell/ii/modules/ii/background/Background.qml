@@ -15,7 +15,9 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 
 import qs.modules.ii.background.widgets
+import qs.modules.ii.background.widgets.cava
 import qs.modules.ii.background.widgets.clock
+import qs.modules.ii.background.widgets.music
 import qs.modules.ii.background.widgets.weather
 
 Variants {
@@ -224,6 +226,11 @@ Variants {
                 }
             }
 
+            DesktopCavaBars {
+                id: desktopCavaBars
+                userHidden: GlobalStates.mediaWidgetsHidden && !GlobalStates.screenLocked
+            }
+
             WidgetCanvas {
                 id: widgetCanvas
                 width: parent.width
@@ -276,6 +283,18 @@ Variants {
                         wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
                     }
                 }
+            }
+
+            // Keep above WidgetCanvas (which is a full-screen MouseArea) so
+            // playback buttons receive hover and click events. Hidden while locked
+            // because LockSurface mounts an interactive copy above the lock MouseArea.
+            DesktopMusicWidget {
+                z: 10
+                visible: !GlobalStates.screenLocked
+                userHidden: GlobalStates.mediaWidgetsHidden && !GlobalStates.screenLocked
+                bassLevel: desktopCavaBars.bassLevel
+                textColor: bgRoot.colText
+                dominantColorIsDark: bgRoot.dominantColorIsDark
             }
         }
     }

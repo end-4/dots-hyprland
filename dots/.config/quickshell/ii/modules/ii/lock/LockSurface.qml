@@ -9,6 +9,7 @@ import qs.modules.common.widgets
 import qs.modules.common.functions
 import qs.modules.common.panels.lock
 import qs.modules.ii.bar as Bar
+import qs.modules.ii.background.widgets.music
 import Quickshell
 import Quickshell.Services.SystemTray
 
@@ -95,6 +96,14 @@ MouseArea {
     //         text: "[[ DEBUG BYPASS ]]"
     //     }
     // }
+
+    // Interactive music widget (stays visible in idle mode on lock screen)
+    DesktopMusicWidget {
+        z: 0
+        visible: GlobalStates.screenLocked
+        hideWhenIdle: false
+        forceNoLyrics: true
+    }
 
     // Main toolbar: password box
     Toolbar {

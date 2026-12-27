@@ -14,6 +14,7 @@ Singleton {
     property bool sidebarLeftOpen: false
     property bool sidebarRightOpen: false
     property bool mediaControlsOpen: false
+    property bool mediaWidgetsHidden: false
     property bool osdBrightnessOpen: false
     property bool osdVolumeOpen: false
     property bool oskOpen: false
@@ -47,6 +48,24 @@ Singleton {
         }
         onReleased: {
             root.superDown = false
+        }
+    }
+
+    GlobalShortcut {
+        name: "mediaWidgetsToggle"
+        description: "Toggle hiding desktop media widgets"
+
+        onPressed: {
+            root.mediaWidgetsHidden = !root.mediaWidgetsHidden
+        }
+    }
+
+    GlobalShortcut {
+        name: "lyricsToggle"
+        description: "Toggle lyrics visibility"
+
+        onPressed: {
+            LyricsService.lyricsHidden = !LyricsService.lyricsHidden
         }
     }
 }

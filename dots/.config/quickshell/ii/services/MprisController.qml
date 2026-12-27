@@ -18,7 +18,7 @@ Singleton {
 	id: root;
 	property list<MprisPlayer> players: Mpris.players.values.filter(player => isRealPlayer(player));
 	property MprisPlayer trackedPlayer: null;
-	property MprisPlayer activePlayer: trackedPlayer ?? Mpris.players.values[0] ?? null;
+	property MprisPlayer activePlayer: trackedPlayer ?? root.players[0] ?? Mpris.players.values[0] ?? null;
 	signal trackChanged(reverse: bool);
 
 	property bool __reverse: false;
@@ -50,28 +50,32 @@ Singleton {
 			target: modelData;
 
 			Component.onCompleted: {
-				if (root.trackedPlayer == null || modelData.isPlaying) {
+				if (!root.isRealPlayer(modelData)) return;
+				if (root.trackedPlayer == null || !root.isRealPlayer(root.trackedPlayer) || modelData.isPlaying) {
 					root.trackedPlayer = modelData;
 				}
 			}
 
 			Component.onDestruction: {
-				if (root.trackedPlayer == null || !root.trackedPlayer.isPlaying) {
-					for (const player of Mpris.players.values) {
-						if (player.playbackState.isPlaying) {
+				if (root.trackedPlayer == null || root.trackedPlayer === modelData || !root.trackedPlayer.isPlaying) {
+					for (const player of root.players) {
+						if (player.isPlaying) {
 							root.trackedPlayer = player;
 							break;
 						}
 					}
 
-					if (trackedPlayer == null && Mpris.players.values.length != 0) {
-						trackedPlayer = Mpris.players.values[0];
+					if (root.trackedPlayer == null && root.players.length != 0) {
+						root.trackedPlayer = root.players[0];
 					}
 				}
 			}
 
 			function onPlaybackStateChanged() {
-				if (root.trackedPlayer !== modelData) root.trackedPlayer = modelData;
+				if (!root.isRealPlayer(modelData)) return;
+				if (root.trackedPlayer !== modelData && (modelData.isPlaying || !root.trackedPlayer || !root.isRealPlayer(root.trackedPlayer))) {
+					root.trackedPlayer = modelData;
+				}
 			}
 		}
 	}

@@ -19,7 +19,8 @@ Item {
     property var tabButtonList: [
         ...(root.aiChatEnabled ? [{"icon": "neurology", "name": Translation.tr("Intelligence")}] : []),
         ...(root.translatorEnabled ? [{"icon": "translate", "name": Translation.tr("Translator")}] : []),
-        ...((root.animeEnabled && !root.animeCloset) ? [{"icon": "bookmark_heart", "name": Translation.tr("Anime")}] : [])
+        ...((root.animeEnabled && !root.animeCloset) ? [{"icon": "wallpaper", "name": Translation.tr("Booru")}] : []),
+        ...((root.animeEnabled && !root.animeCloset) ? [{"icon": "movie", "name": Translation.tr("Anime")}] : [])
     ]
     property int tabCount: swipeView.count
 
@@ -87,7 +88,8 @@ Item {
                     ...(root.aiChatEnabled ? [aiChat.createObject()] : []),
                     ...(root.translatorEnabled ? [translator.createObject()] : []),
                     ...((root.tabButtonList.length === 0 || (!root.aiChatEnabled && !root.translatorEnabled && root.animeCloset)) ? [placeholder.createObject()] : []),
-                    ...(root.animeEnabled ? [anime.createObject()] : []),
+                    ...((root.animeEnabled && !root.animeCloset) ? [anime.createObject()] : []),
+                    ...((root.animeEnabled && !root.animeCloset) ? [animeStream.createObject()] : []),
                 ]
             }
         }
@@ -103,6 +105,10 @@ Item {
         Component {
             id: anime
             Anime {}
+        }
+        Component {
+            id: animeStream
+            AnimeStream {}
         }
         Component {
             id: placeholder

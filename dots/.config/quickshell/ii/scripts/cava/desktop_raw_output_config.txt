@@ -1,0 +1,11 @@
+[general]
+mode = waves
+framerate = 144
+autosens = 1
+bars = 108
+
+[output]
+method = raw
+raw_target = /dev/stdout
+data_format = ascii
+ascii_max_range = 1000
