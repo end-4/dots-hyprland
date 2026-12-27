@@ -235,6 +235,14 @@ ContentPage {
                     Config.options.bar.utilButtons.showScreenRecord = checked;
                 }
             }
+            ConfigSwitch {
+                buttonIcon: "image"
+                text: Translation.tr("Change wallpaper")
+                checked: Config.options.bar.utilButtons.showWallpaperChange
+                onCheckedChanged: {
+                    Config.options.bar.utilButtons.showWallpaperChange = checked;
+                }
+            }
         }
     }
 
