@@ -26,14 +26,18 @@ ContentPage {
     }
     readonly property bool isVideo: /\.(mp4|webm|mkv|avi|mov)$/i.test(activePath)
     readonly property bool isGif: /\.gif$/i.test(activePath)
-    property int videoSourceHeight: 2160
-    property int videoSourceMaxFps: 60
+    // Source video height/fps from ffprobe; 0 = not known yet. Background.qml never upscales
+    // (it clamps the target to the source), so only presets below the source are offered.
+    property int videoSourceHeight: 0
+    property int videoSourceMaxFps: 0
 
     onActivePathChanged: probeVideo()
     onIsVideoChanged: probeVideo()
     Component.onCompleted: probeVideo()
 
     function probeVideo() {
+        videoSourceHeight = 0;
+        videoSourceMaxFps = 0;
         if (!isVideo || activePath === "") return;
         const clean = activePath.replace(/^file:\/\//, "");
         probeVideoProc.command = [
@@ -409,50 +413,50 @@ ContentPage {
             }
         }
 
+        // Values match Background.qml: "1080p" | "2k" | anything else = 2160 lines.
         ContentSubsection {
+            visible: wallpaperPage.isVideo && wallpaperPage.videoSourceHeight > 0
             title: Translation.tr("Resolution")
             ConfigSelectionArray {
                 currentValue: {
                     const cfg = wallpaperPage.getLiveOpt("resolution") ?? "4k";
-                    if (cfg === "4k" && wallpaperPage.videoSourceHeight < 2160) {
-                        return wallpaperPage.videoSourceHeight >= 1440 ? "2k" : "1080p";
-                    }
-                    if (cfg === "2k" && wallpaperPage.videoSourceHeight < 1440) {
-                        return "1080p";
-                    }
-                    return cfg;
+                    const heights = { "1080p": 1080, "2k": 1440 };
+                    const h = wallpaperPage.videoSourceHeight;
+                    // A preset at or above the source plays the original file
+                    if (h <= 2160 && (heights[cfg] ?? 2160) >= h) return "4k";
+                    return (cfg in heights) ? cfg : "4k";
                 }
                 onSelected: newValue => wallpaperPage.setLiveOpt("resolution", newValue)
-                options: [
-                    { displayName: "4K", icon: "4k", value: "4k", enabled: wallpaperPage.videoSourceHeight >= 2160 },
-                    { displayName: "2K", icon: "2k", value: "2k", enabled: wallpaperPage.videoSourceHeight >= 1440 },
-                    { displayName: "1080p", icon: "hd", value: "1080p", enabled: true }
-                ]
+                options: {
+                    const h = wallpaperPage.videoSourceHeight;
+                    const presets = [
+                        { displayName: "1080p", height: 1080, value: "1080p" },
+                        { displayName: "1440p", height: 1440, value: "2k" },
+                        { displayName: "2160p", height: 2160, value: "4k" }
+                    ];
+                    const opts = presets.filter(p => p.height < h).map(p => ({ displayName: p.displayName, value: p.value }));
+                    if (h <= 2160)
+                        opts.push({ displayName: Translation.tr("Original (%1p)").arg(h), value: "4k" });
+                    return opts;
+                }
             }
         }
 
-        ConfigSlider {
-            buttonIcon: "slow_motion_video"
-            textWidth: 135
-            text: {
-                const fps = wallpaperPage.getLiveOpt("fps") ?? -1;
-                if (fps === 0) return `${Translation.tr("Frame rate")}: 0`;
-                if (fps < 0 || fps >= wallpaperPage.videoSourceMaxFps)
-                    return `${Translation.tr("Frame rate")}: ${Translation.tr("Max")}`;
-                return `${Translation.tr("Frame rate")}: ${fps} fps`;
-            }
-            value: {
-                const fps = wallpaperPage.getLiveOpt("fps") ?? -1;
-                return (fps < 0 || fps >= wallpaperPage.videoSourceMaxFps) ? wallpaperPage.videoSourceMaxFps : fps;
-            }
-            from: 0
-            to: wallpaperPage.videoSourceMaxFps
-            usePercentTooltip: false
-            onValueChanged: {
-                const rounded = Math.round(value);
-                const nextFps = rounded >= wallpaperPage.videoSourceMaxFps ? -1 : rounded;
-                if (wallpaperPage.getLiveOpt("fps") !== nextFps) {
-                    wallpaperPage.setLiveOpt("fps", nextFps);
+        // -1 = source fps, 0 = paused (Background.qml); 0 is not offered here.
+        ContentSubsection {
+            visible: wallpaperPage.isVideo && wallpaperPage.videoSourceMaxFps > 0
+            title: Translation.tr("Frame rate")
+            ConfigSelectionArray {
+                currentValue: {
+                    const fps = wallpaperPage.getLiveOpt("fps") ?? -1;
+                    return (fps < 0 || fps >= wallpaperPage.videoSourceMaxFps) ? -1 : fps;
+                }
+                onSelected: newValue => wallpaperPage.setLiveOpt("fps", newValue)
+                options: {
+                    const f = wallpaperPage.videoSourceMaxFps;
+                    const opts = [24, 30, 60].filter(p => p < f).map(p => ({ displayName: `${p}`, value: p }));
+                    opts.push({ displayName: Translation.tr("Original (%1)").arg(f), value: -1 });
+                    return opts;
                 }
             }
         }
