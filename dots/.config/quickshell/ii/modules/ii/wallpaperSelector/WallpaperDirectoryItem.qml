@@ -11,6 +11,7 @@ MouseArea {
     required property var fileModelData
     property bool isDirectory: fileModelData.fileIsDir
     property bool useThumbnail: Images.isValidImageByName(fileModelData.fileName)
+    property string thumbnailSizeName: "normal"
 
     property alias colBackground: background.color
     property alias colText: wallpaperItemName.color
@@ -61,6 +62,7 @@ MouseArea {
                     sourceComponent: ThumbnailImage {
                         id: thumbnailImage
                         generateThumbnail: false
+                        thumbnailSizeName: root.thumbnailSizeName
                         sourcePath: fileModelData.filePath
 
                         cache: false

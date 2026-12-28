@@ -16,10 +16,15 @@ MouseArea {
     property real previewCellAspectRatio: 4 / 3
     property bool useDarkMode: Appearance.m3colors.darkmode
 
-    function updateThumbnails() {
+    readonly property string thumbnailSizeName: {
         const totalImageMargin = (Appearance.sizes.wallpaperSelectorItemMargins + Appearance.sizes.wallpaperSelectorItemPadding) * 2;
-        const thumbnailSizeName = Images.thumbnailSizeNameForDimensions(grid.cellWidth - totalImageMargin, grid.cellHeight - totalImageMargin);
-        Wallpapers.generateThumbnail(thumbnailSizeName);
+        const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
+        return Images.thumbnailSizeNameForDimensions((grid.cellWidth - totalImageMargin) * dpr, (grid.cellHeight - totalImageMargin) * dpr);
+    }
+    onThumbnailSizeNameChanged: updateThumbnails()
+
+    function updateThumbnails() {
+        Wallpapers.generateThumbnail(root.thumbnailSizeName);
     }
 
     Connections {
@@ -319,6 +324,7 @@ MouseArea {
                             required property var modelData
                             required property int index
                             fileModelData: modelData
+                            thumbnailSizeName: root.thumbnailSizeName
                             width: grid.cellWidth
                             height: grid.cellHeight
                             colBackground: (index === grid?.currentIndex || containsMouse) ? Appearance.colors.colPrimary : (fileModelData.filePath === Config.options.background.wallpaperPath) ? Appearance.colors.colSecondaryContainer : ColorUtils.transparentize(Appearance.colors.colPrimaryContainer)
