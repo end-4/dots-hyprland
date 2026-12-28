@@ -6,7 +6,9 @@ os.environ["OPENCV_LOG_LEVEL"] = "SILENT"
 import cv2
 import numpy as np
 import argparse
+import hashlib
 import json
+import sys
 
 def center_crop(img, target_w, target_h):
     h, w = img.shape[:2]
@@ -18,7 +20,40 @@ def center_crop(img, target_w, target_h):
     y2 = y1 + target_h
     return img[y1:y2, x1:x2]
 
-def find_least_busy_region(image_path, region_width=300, region_height=200, screen_width=None, screen_height=None, verbose=False, stride=2, screen_mode="fill", horizontal_padding=50, vertical_padding=50, busiest=False):
+MODEL_DIR = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "wallpaper-saliency")
+MASK_CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "wallpaper-saliency")
+MODELS = (("u2netp", 320), ("isnet-general-use", 1024))  # (file name, input size)
+
+def subject_mask(image_path, screen_width, screen_height, zoom):
+    """0..1 map of where the subject is on screen, or None if no model is installed."""
+    models = [(n, s) for n, s in MODELS if os.path.exists(os.path.join(MODEL_DIR, n + ".onnx"))]
+    if not models:
+        print(f"No segmentation model in {MODEL_DIR}, using plain least busy region", file=sys.stderr)
+        return None
+    key = f"{image_path}|{os.path.getmtime(image_path)}|{screen_width}x{screen_height}|{zoom}|{models}"
+    cache = os.path.join(MASK_CACHE_DIR, hashlib.sha256(key.encode()).hexdigest() + ".png")
+    cached = cv2.imread(cache, cv2.IMREAD_GRAYSCALE)
+    if cached is not None:
+        return cached / 255.0
+    img = cv2.imread(image_path)
+    scale = max(screen_width / img.shape[1], screen_height / img.shape[0]) * zoom
+    img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    img = center_crop(img, screen_width, screen_height)
+    mask = np.zeros(img.shape[:2], np.float32)
+    for name, size in models:
+        rgb = cv2.cvtColor(cv2.resize(img, (size, size)), cv2.COLOR_BGR2RGB).astype(np.float32) / 255
+        rgb = (rgb - (.485, .456, .406)) / (.229, .224, .225) if name == "u2netp" else rgb - .5
+        net = cv2.dnn.readNetFromONNX(os.path.join(MODEL_DIR, name + ".onnx"))
+        net.setInput(rgb.astype(np.float32).transpose(2, 0, 1)[None])
+        out = net.forward(net.getUnconnectedOutLayersNames()[0])[0, 0]
+        mask = np.maximum(mask, cv2.resize(np.clip(out, 0, 1), (img.shape[1], img.shape[0])))
+    os.makedirs(MASK_CACHE_DIR, exist_ok=True)
+    # Same 8-bit mask on first run and cache hit; also drops faint model noise
+    mask = (mask * 255).astype(np.uint8)
+    cv2.imwrite(cache, mask)
+    return mask / 255.0
+
+def find_least_busy_region(image_path, region_width=300, region_height=200, screen_width=None, screen_height=None, verbose=False, stride=2, screen_mode="fill", horizontal_padding=50, vertical_padding=50, busiest=False, avoid_subject=False, zoom=1.0):
     img = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
     if img is None:
         raise FileNotFoundError(f"Image not found: {image_path}")
@@ -31,6 +66,7 @@ def find_least_busy_region(image_path, region_width=300, region_height=200, scre
             scale = max(scale_w, scale_h)
         else:
             scale = min(scale_w, scale_h)
+        scale *= zoom
         new_w = int(orig_w * scale)
         new_h = int(orig_h * scale)
         if verbose:
@@ -76,6 +112,15 @@ def find_least_busy_region(image_path, region_width=300, region_height=200, scre
         if x1 > 0 and y1 > 0:
             total += ii[y1-1, x1-1]
         return total
+    # With a subject mask: least subject, then fewest edges, then away from the centre
+    subject = None
+    if avoid_subject and not busiest and screen_width is not None and screen_height is not None:
+        subject = subject_mask(image_path, w, h, zoom)
+    if subject is not None:
+        subject = cv2.integral(subject, sdepth=cv2.CV_64F)[1:,1:]
+        edges = np.hypot(cv2.Sobel(arr, cv2.CV_64F, 1, 0), cv2.Sobel(arr, cv2.CV_64F, 0, 1))
+        edges = cv2.integral(edges, sdepth=cv2.CV_64F)[1:,1:]
+    min_score = None
     min_var = None
     max_var = None
     min_coords = (horizontal_padding, vertical_padding)
@@ -99,7 +144,13 @@ def find_least_busy_region(image_path, region_width=300, region_height=200, scre
             s2 = region_sum(integral_sq, x1, y1, x2, y2)
             mean = s / area
             var = (s2 / area) - (mean ** 2)
-            if (min_var is None) or (var < min_var):
+            score = var
+            if subject is not None:
+                off_centre = np.hypot((x + region_width / 2) / w * 2 - 1, (y + region_height / 2) / h * 2 - 1) / np.sqrt(2)
+                score = (10 * region_sum(subject, x1, y1, x2, y2) / area
+                         + min(region_sum(edges, x1, y1, x2, y2) / area / 100, 2) + 0.7 * (1 - off_centre))
+            if (min_score is None) or (score < min_score):
+                min_score = score
                 min_var = var
                 min_coords = (x, y)
             if (max_var is None) or (var > max_var):
@@ -321,6 +372,8 @@ def main():
     parser.add_argument("--aspect-ratio", type=float, default=1.78, help="Aspect ratio (width/height) for largest region mode")
     parser.add_argument("--horizontal-padding", "-hp", type=int, default=50, help="Minimum horizontal distance from region to image edge")
     parser.add_argument("--vertical-padding", "-vp", type=int, default=50, help="Minimum vertical distance from region to image edge")
+    parser.add_argument("--avoid-subject", action="store_true", help=f"Keep the region off the wallpaper subject (needs models in {MODEL_DIR})")
+    parser.add_argument("--zoom", type=float, default=1.0, help="Extra wallpaper zoom applied by the shell, used with --avoid-subject")
     parser.add_argument("--busiest", action="store_true", help="Find the busiest region instead of the least busy")
     args = parser.parse_args()
 
@@ -373,7 +426,10 @@ def main():
         screen_mode=args.screen_mode,
         horizontal_padding=args.horizontal_padding,
         vertical_padding=args.vertical_padding,
-        busiest=args.busiest
+        busiest=args.busiest,
+        avoid_subject=args.avoid_subject,
+        # The wallpaper is never shown smaller than the screen
+        zoom=max(1.0, args.zoom) if args.avoid_subject else 1.0
     )
     if args.visual_output:
         draw_region(args.image_path, coords, region_width=args.width, region_height=args.height, screen_width=args.screen_width, screen_height=args.screen_height, screen_mode=args.screen_mode)

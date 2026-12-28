@@ -120,6 +120,18 @@ ContentPage {
             }
         }
 
+        ConfigSwitch {
+            buttonIcon: "person_off"
+            text: Translation.tr("Avoid covering the wallpaper subject")
+            checked: Config.options.background.widgets.clock.avoidSubject
+            onCheckedChanged: {
+                Config.options.background.widgets.clock.avoidSubject = checked;
+            }
+            StyledToolTip {
+                text: Translation.tr("Applies to Least busy placement. Needs u2netp.onnx and/or isnet-general-use.onnx\nin ~/.local/share/wallpaper-saliency, without them nothing changes.")
+            }
+        }
+
         ConfigRow {
             ContentSubsection {
                 visible: !Config.options.background.widgets.clock.showOnlyWhenLocked
