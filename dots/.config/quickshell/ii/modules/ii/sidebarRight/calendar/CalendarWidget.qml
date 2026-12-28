@@ -9,7 +9,8 @@ Item {
     // Layout.topMargin: 10
     anchors.topMargin: 10
     property int monthShift: 0
-    property var viewingDate: CalendarLayout.getDateInXMonthsTime(monthShift)
+    property date now: DateTime.clock.date // follows day rollover
+    property var viewingDate: CalendarLayout.getDateInXMonthsTime(monthShift, now)
     property var calendarLayout: CalendarLayout.getCalendarLayout(viewingDate, monthShift === 0)
     width: calendarColumn.width
     implicitHeight: calendarColumn.height + 10 * 2
