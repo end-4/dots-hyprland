@@ -54,6 +54,8 @@ AbstractWidget {
     
     onWallpaperPathChanged: refreshPlacementIfNeeded()
     onPlacementStrategyChanged: refreshPlacementIfNeeded()
+    property bool avoidSubject: configEntry.avoidSubject ?? false
+    onAvoidSubjectChanged: refreshPlacementIfNeeded()
     Connections {
         target: Config
         function onReadyChanged() { refreshPlacementIfNeeded() }
@@ -71,8 +73,8 @@ AbstractWidget {
         // TODO: make these less arbitrary
         property int contentWidth: 300
         property int contentHeight: 300
-        property int horizontalPadding: 200
-        property int verticalPadding: 200
+        property int horizontalPadding: root.avoidSubject ? 50 : 200
+        property int verticalPadding: root.avoidSubject ? 100 : 200
         command: [Quickshell.shellPath("scripts/images/least-busy-region-venv.sh") // Comments to force the formatter to break lines
             , "--screen-width", Math.round(root.scaledScreenWidth) //
             , "--screen-height", Math.round(root.scaledScreenHeight) //
@@ -80,6 +82,7 @@ AbstractWidget {
             , "--height", contentHeight //
             , "--horizontal-padding", horizontalPadding //
             , "--vertical-padding", verticalPadding //
+            , ...(root.avoidSubject ? ["--avoid-subject", "--zoom", Config.options.background.parallax.workspaceZoom] : []) //
             , wallpaperPath //
             , ...(root.placementStrategy === "mostBusy" ? ["--busiest"] : [])
             // "--visual-output",

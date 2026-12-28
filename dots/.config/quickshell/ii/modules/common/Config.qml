@@ -167,6 +167,7 @@ Singleton {
                         property bool enable: true
                         property bool showOnlyWhenLocked: false
                         property string placementStrategy: "leastBusy" // "free", "leastBusy", "mostBusy"
+                        property bool avoidSubject: false // Needs segmentation models, see least_busy_region.py
                         property real x: 100
                         property real y: 100
                         property string style: "cookie"        // Options: "cookie", "digital"
