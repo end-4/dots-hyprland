@@ -95,7 +95,7 @@ def get_all_files(*, dir_path: Path, recursive: bool) -> List[Path]:
 
 @click.command()
 @click.option(
-    "-d", "--img_dirs", required=True, help='directories to generate thumbnails seperated by space, eg: "dir1/dir2 dir3"'
+    "-d", "--img_dirs", multiple=True, required=True, help="Directory to generate thumbnails from; repeat for multiple directories"
 )
 @click.option(
     "-s", "--size", default="normal", type=click.Choice(["normal", "large", "x-large", "xx-large"]), help="Thumbnail size: normal, large, x-large, xx-large"
@@ -106,12 +106,11 @@ def get_all_files(*, dir_path: Path, recursive: bool) -> List[Path]:
 )
 @click.option("-r", "--recursive", is_flag=True, default=False, help="Whether to recursively look for files")
 @click.option("--machine_progress", is_flag=True, default=False, help="Print machine-readable progress lines instead of a progress bar")
-def main(img_dirs: str, size: str, workers: str, only_images: bool, recursive: bool, machine_progress: bool) -> None:
-    img_dirs = [Path(img_dir) for img_dir in img_dirs.split()]
+def main(img_dirs: tuple[str, ...], size: str, workers: str, only_images: bool, recursive: bool, machine_progress: bool) -> None:
     global factory
     factory = GnomeDesktop.DesktopThumbnailFactory.new(thumbnail_size_map[size])
     for img_dir in img_dirs:
-        thumbnail_folder(dir_path=img_dir, workers=workers, only_images=only_images, recursive=recursive, machine_progress=machine_progress)
+        thumbnail_folder(dir_path=Path(img_dir), workers=workers, only_images=only_images, recursive=recursive, machine_progress=machine_progress)
     print("Thumbnail Generation Completed!")
 
 
