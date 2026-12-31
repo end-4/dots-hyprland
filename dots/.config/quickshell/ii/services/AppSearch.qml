@@ -48,7 +48,6 @@ Singleton {
         id:             { weight: 0.5, get: a => a.id.split(".").pop() },
     })
     readonly property var searchableFieldNames: Object.keys(searchableDesktopFields)
-    readonly property var searchableFieldWeights: searchableFieldNames.map(f => searchableDesktopFields[f].weight)
 
     function fieldValues(entry, field) {
         const get = searchableDesktopFields[field].get;
@@ -88,17 +87,17 @@ Singleton {
         entry: a
     }))
 
-    function fuzzyQuery(search: string): var { // Idk why list<DesktopEntry> doesn't work
+    function fuzzyQuery(search: string, searchableFieldNames = root.searchableFieldNames): var { // Idk why list<DesktopEntry> doesn't work
         if (root.sloppySearch) {
             const q = search.toLowerCase();
             const results = preppedSloppy.map(obj => ({
                 entry: obj.entry,
                 score: Math.max(
                     0,
-                    ...root.searchableFieldNames.map((f, i) => (
+                    ...searchableFieldNames.map((field, i) => (
                         Math.max(
-                            ...obj[f].map(fv => 
-                                Levendist.computeScore(fv, q) * root.searchableFieldWeights[i]
+                            ...obj[field].map(fv => 
+                                Levendist.computeScore(fv, q) * root.searchableDesktopFields[field].weight
                             )
                         )
                     ))
@@ -111,9 +110,9 @@ Singleton {
 
         return Fuzzy.go(search, preppedNames, {
             all: true,
-            keys: root.searchableFieldNames,
+            keys: searchableFieldNames,
             scoreFn: r => Math.max(
-                ...r.map(({ score }, i) => score * searchableFieldWeights[i])
+                ...r.map(({ score }, i) => score * root.searchableDesktopFields[searchableFieldNames[i]].weight)
             )
         }).map(r => {
             return r.obj.entry
@@ -191,7 +190,7 @@ Singleton {
             if (iconExists(guess)) return guess;
         }
 
-        const nameSearchResults = root.fuzzyQuery(str);
+        const nameSearchResults = root.fuzzyQuery(str, ["name"]);
         if (nameSearchResults.length > 0) {
             const guess = nameSearchResults[0].icon
             if (iconExists(guess)) return guess;
