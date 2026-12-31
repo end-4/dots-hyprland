@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-grim -g "$(slurp)" /tmp/image.png
-imageLink=$(curl -sF files[]=@/tmp/image.png 'https://uguu.se/upload' | jq -r '.files[0].url')
-xdg-open "https://lens.google.com/uploadbyurl?url=${imageLink}"
-rm /tmp/image.png
+# Fallback for Super+Shift+A when quickshell isn't running.
+# uguu.se, the host this used for lens.google.com/uploadbyurl, no longer resolves, so let the
+# browser upload the snip to Google Lens itself (same helper as the ii region selector).
+lens=${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/ii/scripts/images/lens-search.sh
+img=$(mktemp --suffix=.png)
+grim -g "$(slurp)" "$img" && bash "$lens" "$img"
+rm -f "$img"
