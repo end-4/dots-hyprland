@@ -305,10 +305,16 @@ switch() {
 
     matugen "${matugen_args[@]}"
     source "$(eval echo $ILLOGICAL_IMPULSE_VIRTUAL_ENV)/bin/activate"
-    python3 "$SCRIPT_DIR/generate_colors_material.py" "${generate_colors_material_args[@]}" \
-        > "$STATE_DIR"/user/generated/material_colors.scss
+    # Only replace the current colors if generation succeeds, so terminals never get an unfilled theme
+    local scss_path="$STATE_DIR/user/generated/material_colors.scss"
+    if python3 "$SCRIPT_DIR/generate_colors_material.py" "${generate_colors_material_args[@]}" > "$scss_path.tmp"; then
+        mv "$scss_path.tmp" "$scss_path"
+        "$SCRIPT_DIR"/applycolor.sh
+    else
+        rm -f "$scss_path.tmp"
+        echo "[switchwall.sh] Color generation failed, keeping previous terminal colors" >&2
+    fi
     deactivate
-    "$SCRIPT_DIR"/applycolor.sh
 
     # Pass screen width, height, and wallpaper path to post_process
     max_width_desired="$(hyprctl monitors -j | jq '([.[].width] | min)' | xargs)"
@@ -360,7 +366,10 @@ main() {
                     set_accent_color ""
                     shift 2
                 else
-                    set_accent_color $(hyprpicker --no-fancy)
+                    # hyprpicker prints nothing when cancelled; keep the current colors in that case
+                    picked_color="$(hyprpicker --no-fancy)"
+                    [[ -n "$picked_color" ]] || exit 0
+                    set_accent_color "$picked_color"
                     shift
                 fi
                 ;;
