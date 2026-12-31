@@ -40,6 +40,22 @@ Singleton {
         }
     ]
 
+    // desktop field => { weight, get? }
+    readonly property var searchableDesktopFields: ({
+        name:           { weight: 1 },
+        keywords:       { weight: 0.9, get: a => a.keywords },
+        genericName:    { weight: 0.8 },
+        id:             { weight: 0.5, get: a => a.id.split(".").pop() },
+    })
+    readonly property var searchableFieldNames: Object.keys(searchableDesktopFields)
+
+    function fieldValues(entry, field) {
+        const get = searchableDesktopFields[field].get;
+        const v = get ? get(entry) : entry[field];
+        const arr = typeof v === "string" ? [v] : Array.from(v ?? []);
+        return arr.filter(s => s && s.length > 0);
+    }
+
     // Deduped list to fix double icons
     readonly property list<DesktopEntry> list: Array.from(DesktopEntries.applications.values)
         .filter((app, index, self) => 
@@ -47,22 +63,45 @@ Singleton {
                 t.id === app.id
             ))
     )
-    
-    readonly property var preppedNames: list.map(a => ({
-        name: Fuzzy.prepare(`${a.name} `),
-        entry: a
-    }))
+
+    readonly property var preppedSloppy: list.map(a => {
+        const o = { entry: a };
+        for (const f of root.searchableFieldNames) {
+            const values = root.fieldValues(a, f);
+            o[f] = values.length > 0 ? values.map(v => v.toLowerCase()) : [];
+        }
+        return o;
+    })
+
+    readonly property var preppedNames: list.map(a => {
+        const o = { entry: a };
+        for (const f of root.searchableFieldNames) {
+            const values = root.fieldValues(a, f);
+            o[f] = values.length > 0 ? Fuzzy.prepare(`${values.join(" ")} `) : "";
+        }
+        return o;
+    })
 
     readonly property var preppedIcons: list.map(a => ({
         name: Fuzzy.prepare(`${a.icon} `),
         entry: a
     }))
 
-    function fuzzyQuery(search: string): var { // Idk why list<DesktopEntry> doesn't work
+    function fuzzyQuery(search: string, searchableFieldNames = root.searchableFieldNames): var { // Idk why list<DesktopEntry> doesn't work
         if (root.sloppySearch) {
-            const results = list.map(obj => ({
-                entry: obj,
-                score: Levendist.computeScore(obj.name.toLowerCase(), search.toLowerCase())
+            const q = search.toLowerCase();
+            const results = preppedSloppy.map(obj => ({
+                entry: obj.entry,
+                score: Math.max(
+                    0,
+                    ...searchableFieldNames.map((field, i) => (
+                        Math.max(
+                            ...obj[field].map(fv => 
+                                Levendist.computeScore(fv, q) * root.searchableDesktopFields[field].weight
+                            )
+                        )
+                    ))
+                )
             })).filter(item => item.score > root.scoreThreshold)
                 .sort((a, b) => b.score - a.score)
             return results
@@ -71,7 +110,10 @@ Singleton {
 
         return Fuzzy.go(search, preppedNames, {
             all: true,
-            key: "name"
+            keys: searchableFieldNames,
+            scoreFn: r => Math.max(
+                ...r.map(({ score }, i) => score * root.searchableDesktopFields[searchableFieldNames[i]].weight)
+            )
         }).map(r => {
             return r.obj.entry
         });
@@ -148,7 +190,7 @@ Singleton {
             if (iconExists(guess)) return guess;
         }
 
-        const nameSearchResults = root.fuzzyQuery(str);
+        const nameSearchResults = root.fuzzyQuery(str, ["name"]);
         if (nameSearchResults.length > 0) {
             const guess = nameSearchResults[0].icon
             if (iconExists(guess)) return guess;
