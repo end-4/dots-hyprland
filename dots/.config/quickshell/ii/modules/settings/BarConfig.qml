@@ -235,6 +235,14 @@ ContentPage {
                     Config.options.bar.utilButtons.showScreenRecord = checked;
                 }
             }
+            ConfigSwitch {
+                buttonIcon: "document_scanner"
+                text: Translation.tr("OCR")
+                checked: Config.options.bar.utilButtons.showOcr
+                onCheckedChanged: {
+                    Config.options.bar.utilButtons.showOcr = checked;
+                }
+            }
         }
     }
 
