@@ -87,6 +87,12 @@ Singleton {
             }
         },
         {
+            action: "ocr",
+            execute: () => {
+                Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "ocr"]);
+            }
+        },
+        {
             action: "superpaste",
             execute: args => {
                 if (!/^(\d+)/.test(args.trim())) {
