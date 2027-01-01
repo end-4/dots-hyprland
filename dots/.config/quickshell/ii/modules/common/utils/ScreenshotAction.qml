@@ -79,10 +79,10 @@ Singleton {
                 const escapedPath = StringUtils.shellSingleQuoteEscape(screenshotPath);
                 return ["bash", "-c",
                     `trap "rm -f '${escapedPath}'" EXIT; ` +
-                    `${cropInPlace} || { notify-send -a 'OCR' 'OCR' 'Failed to capture the selected region'; exit 1; }; ` +
+                    `${cropInPlace} || { notify-send -a 'OCR' -i document_scanner 'OCR' 'Failed to capture the selected region'; exit 1; }; ` +
                     `langs="$(tesseract --list-langs 2>/dev/null | awk 'NR>1{print $1}' | paste -sd+ -)"; ` +
-                    `text="$(tesseract '${escapedPath}' stdout \${langs:+-l "$langs"} 2>/dev/null)" || { notify-send -a 'OCR' 'OCR' 'Failed to extract text from the selected region'; exit 1; }; ` +
-                    `if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then notify-send -a 'OCR' 'OCR' 'No text found in the selected region'; ` +
+                    `text="$(tesseract '${escapedPath}' stdout \${langs:+-l "$langs"} 2>/dev/null)" || { notify-send -a 'OCR' -i document_scanner 'OCR' 'Failed to extract text from the selected region'; exit 1; }; ` +
+                    `if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then notify-send -a 'OCR' -i document_scanner 'OCR' 'No text found in the selected region'; ` +
                     `else printf '%s' "$text" | wl-copy; fi`
                 ]
                 break;

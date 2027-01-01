@@ -28,12 +28,14 @@ MaterialShape { // App icon
     shape: isUrgent ? urgentShapes[Math.floor(Math.random() * urgentShapes.length)] : MaterialShape.Shape.Circle
 
     color: isUrgent ? Appearance.colors.colPrimaryContainer : Appearance.colors.colSecondaryContainer
+    readonly property bool isOcrIcon: root.appIcon === "document_scanner" || String(root.image).includes("document_scanner")
     Loader {
         id: materialSymbolLoader
-        active: root.appIcon == "" && root.image == ""
+        active: (root.appIcon == "" && root.image == "") || root.isOcrIcon
         anchors.fill: parent
         sourceComponent: MaterialSymbol {
             text: {
+                if (root.isOcrIcon) return "document_scanner"
                 const defaultIcon = NotificationUtils.findSuitableMaterialSymbol("")
                 const guessedIcon = NotificationUtils.findSuitableMaterialSymbol(root.summary)
                 return (root.urgency == NotificationUrgency.Critical && guessedIcon === defaultIcon) ?
@@ -48,7 +50,7 @@ MaterialShape { // App icon
     }
     Loader {
         id: appIconLoader
-        active: root.image == "" && root.appIcon != ""
+        active: root.image == "" && root.appIcon != "" && !root.isOcrIcon
         anchors.centerIn: parent
         sourceComponent: IconImage {
             id: appIconImage
@@ -59,7 +61,7 @@ MaterialShape { // App icon
     }
     Loader {
         id: notifImageLoader
-        active: root.image != ""
+        active: root.image != "" && !root.isOcrIcon
         anchors.fill: parent
         sourceComponent: Item {
             anchors.fill: parent
