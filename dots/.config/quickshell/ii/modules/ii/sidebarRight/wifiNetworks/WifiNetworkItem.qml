@@ -1,10 +1,12 @@
 import qs
 import qs.modules.common
+import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.services
 import qs.services.network
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 
 DialogListItem {
     id: root
@@ -41,6 +43,27 @@ DialogListItem {
                 elide: Text.ElideRight
                 text: root.wifiNetwork?.ssid ?? Translation.tr("Unknown")
                 textFormat: Text.PlainText
+            }
+            RippleButton {
+                visible: root.wifiNetwork?.active ?? false
+                implicitWidth: 32
+                implicitHeight: 32
+                buttonRadius: Appearance.rounding.full
+                colBackground: ColorUtils.transparentize(Appearance.colors.colLayer3)
+                colBackgroundHover: Appearance.colors.colLayer3Hover
+                colRipple: Appearance.colors.colLayer3Active
+                onClicked: {
+                    Quickshell.execDetached([Quickshell.shellPath("scripts/network/share_wifi.sh"), root.wifiNetwork?.ssid ?? ""]);
+                }
+                StyledToolTip {
+                    text: Translation.tr("Share Wi-Fi (QR)")
+                }
+                contentItem: MaterialSymbol {
+                    anchors.centerIn: parent
+                    text: "qr_code_2"
+                    iconSize: Appearance.font.pixelSize.larger
+                    color: Appearance.colors.colOnSurfaceVariant
+                }
             }
             MaterialSymbol {
                 visible: (root.wifiNetwork?.isSecure || root.wifiNetwork?.active) ?? false

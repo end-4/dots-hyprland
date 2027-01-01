@@ -55,6 +55,14 @@ WindowDialog {
             }
         }
 
+        DialogButton {
+            buttonText: Translation.tr("Share")
+            enabled: Network.active !== null
+            onClicked: {
+                Quickshell.execDetached([Quickshell.shellPath("scripts/network/share_wifi.sh"), Network.active?.ssid ?? ""]);
+            }
+        }
+
         Item {
             Layout.fillWidth: true
         }
