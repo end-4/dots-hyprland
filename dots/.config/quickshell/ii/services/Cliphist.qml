@@ -47,7 +47,6 @@ Singleton {
     }
 
     function refresh() {
-        readProc.buffer = []
         readProc.running = true
     }
 
@@ -128,19 +127,16 @@ Singleton {
 
     Process {
         id: readProc
-        property list<string> buffer: []
-
         command: [root.cliphistBinary, "list"]
 
-        stdout: SplitParser {
-            onRead: (line) => {
-                readProc.buffer.push(line)
-            }
+        // Read it all at once: push() on a list<string> copies the whole list for every line
+        stdout: StdioCollector {
+            id: readCollector
         }
 
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
-                root.entries = readProc.buffer
+                root.entries = readCollector.text.split("\n").filter(line => line !== "")
             } else {
                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus)
             }
