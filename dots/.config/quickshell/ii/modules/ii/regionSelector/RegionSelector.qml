@@ -54,6 +54,12 @@ Scope {
         GlobalStates.regionSelectorOpen = true
     }
 
+    function qr() {
+        root.action = RegionSelection.SnipAction.Qr
+        root.selectionMode = RegionSelection.SelectionMode.RectCorners
+        GlobalStates.regionSelectorOpen = true
+    }
+
     function record() {
         root.action = RegionSelection.SnipAction.Record
         root.selectionMode = RegionSelection.SelectionMode.RectCorners
@@ -82,6 +88,9 @@ Scope {
         function ocr() {
             root.ocr()
         }
+        function qr() {
+            root.qr()
+        }
         function record() {
             root.record()
         }
@@ -104,6 +113,11 @@ Scope {
         name: "regionOcr"
         description: "Recognizes text in the selected region"
         onPressed: root.ocr()
+    }
+    GlobalShortcut {
+        name: "regionQr"
+        description: "Scans a QR code in the selected region"
+        onPressed: root.qr()
     }
     GlobalShortcut {
         name: "regionRecord"
