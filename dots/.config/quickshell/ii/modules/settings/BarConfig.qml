@@ -235,6 +235,14 @@ ContentPage {
                     Config.options.bar.utilButtons.showScreenRecord = checked;
                 }
             }
+            ConfigSwitch {
+                buttonIcon: "qr_code_scanner"
+                text: Translation.tr("QR scanner")
+                checked: Config.options.bar.utilButtons.showQrScanner
+                onCheckedChanged: {
+                    Config.options.bar.utilButtons.showQrScanner = checked;
+                }
+            }
         }
     }
 
